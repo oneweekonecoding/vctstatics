@@ -270,3 +270,5 @@ button.reset:hover { background: rgba(255, 70, 85, .12); }
 label.chip { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 4px 10px; cursor: pointer; }
 label.chip:has(input:checked) { border-color: var(--accent); }
 @media (max-width: 640px) { label.chip { flex: 1 1 100%; min-height: 36px; } }
+label.rolepick { flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-primary); min-width: 150px; }
+@media (max-width: 640px) { label.rolepick { flex: 1 1 100%; } }

@@ -26,7 +26,7 @@ function seedVal() { const v = $("g-seed").value; return v === "" ? Math.floor(M
 
 /* ------------------------------------------------------------------ load */
 async function load() {
-  const files = ["players", "league2027", "teams", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta", "regions", "rating_formula", "map_profile", "agent_skills", "tactics_check", "meta_comps"];
+  const files = ["players", "league2027", "teams", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta", "regions", "rating_formula", "map_profile", "agent_skills", "tactics_check", "meta_comps", "recent_agents"];
   const got = await Promise.all(files.map(f => fetch("data/" + f + ".json?v=" + (window.VCT_VER || "")).then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
   DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
   sim = VCTSim.createSim(Object.assign({}, DATA, { teams: [], t2teams: [], mapProfile: DATA.map_profile, agentSkills: DATA.agent_skills }), Object.assign({ seed: 1, defBonusMap: defBonusMap(), ratingCoef: DATA.rating_formula.coef }, ENGINE_CFG));
@@ -158,6 +158,7 @@ function initUI() {
   $("m-bo").onchange = renderMapPickers;
   $("m-one").onclick = matchOne; $("m-many").onclick = matchMany; $("m-scrim").onclick = scrim; $("m-rec").onclick = recommend;
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
+  ["m-a", "m-b", "m-rteam"].forEach(id => $(id).addEventListener("change", renderRoleFix));
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
   $("m-reset").onclick = () => {
@@ -181,7 +182,7 @@ function initUI() {
   initTips(); renderCal();
   selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
   fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
-  renderMapPickers(); renderDB(); renderTac();
+  renderMapPickers(); renderDB(); renderTac(); renderRoleFix();
 }
 function showTab(t) {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
@@ -194,8 +195,18 @@ function fillTeamSelects() {
   const h = LEAGUES.map(L => '<optgroup label="' + esc(L.name) + '">' + L.keys.map(k => '<option value="' + esc(k) + '">' + esc(teamName(k)) + (isEdited(k) ? " (수정)" : "") + "</option>").join("") + "</optgroup>").join("");
   ["m-a", "m-b"].forEach(id => { const v = $(id).value; $(id).innerHTML = h; if (v) $(id).value = v; });
 }
+/* per-player role for the recommendation: the target team's players, each "any" or one of the four roles */
+function renderRoleFix() {
+  const box = $("m-rroles"); if (!box || !DATA) return;
+  const key = [$("m-a").value, $("m-b").value][+$("m-rteam").value], ids = rosterOf(key).filter(Boolean);
+  const RO = ["duelist", "initiator", "controller", "sentinel"], RK = { duelist: "타격대", initiator: "척후대", controller: "전략가 (연막)", sentinel: "감시자 (바이퍼 포함)" };
+  box.innerHTML = '<span class="lbl">선수별 역할 지정 (' + esc(teamName(key)) + ')</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", top = (DATA.recent_agents.p[id] || []).slice(0, 2).map(z => AG[z[0]] ? AG[z[0]].ko + " " + Math.round(z[1]) : "").join(", ");
+    return '<label class="rolepick">' + esc(p.name) + (top ? ' <span class="muted">(최근 ' + esc(top) + ')</span>' : "") + '<select data-rfix="' + esc(id) + '"><option value="">자동</option>' + RO.map(r => '<option value="' + r + '"' + (v === r ? " selected" : "") + ">" + RK[r] + "</option>").join("") + "</select></label>"; }).join("") +
+    '</div><span class="muted">' + (ids.some(id => ROLEFIX.get(id)) ? "지정한 선수는 그 역할의 요원만 받습니다. 포지션 구성과 맞지 않으면 그 구성은 나오지 않습니다." : "모두 자동이면 역할은 결과에 따라 정해집니다.") + "</span>";
+  box.querySelectorAll("select[data-rfix]").forEach(el => el.onchange = () => { if (el.value) ROLEFIX.set(el.dataset.rfix, el.value); else ROLEFIX.delete(el.dataset.rfix); renderRoleFix(); });
+}
 /* after a reset: every list, badge and team menu that shows "수정" */
-function refreshAll() { const a = $("m-a").value, b = $("m-b").value; fillTeamSelects(); $("m-a").value = a; $("m-b").value = b; refreshRoster(); renderTac(); if (curKey) $("e-reset").disabled = !isEdited(curKey); }
+function refreshAll() { const a = $("m-a").value, b = $("m-b").value; fillTeamSelects(); $("m-a").value = a; $("m-b").value = b; refreshRoster(); renderTac(); renderRoleFix(); if (curKey) $("e-reset").disabled = !isEdited(curKey); }
 function refreshRoster() { renderTeamList(); renderEditor(); renderSearch(); }
 function note(msg) { const m = $("e-msg"); m.textContent = msg; m.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { m.hidden = true; }, 5000); }
 
@@ -775,9 +786,20 @@ function compOk(ags, shape) {
   if (!shape) return POS.every(r => c[r] >= 1 && c[r] <= 2);
   return shape.some(sh => POS.every((r, i) => c[r] === sh[i]));
 }
-const profOrder = p => AG.map((_, i) => i).sort((x, y) => (p.prof[y] || 0) - (p.prof[x] || 0));
+/* recent use (data/recent_agents.json): maps on each agent at events of the last 365 days of data. An agent's pick
+   order for a player is proficiency + 25 x his share of those maps + 10 if he played it on 3+ maps, so agents he has
+   been playing come first. ROLEFIX: player id -> role the user fixed for the recommendation ("" = any). */
+const ROLEFIX = new Map();
+const recMaps = (p, a) => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; if (!r) return 0; const x = r.find(z => z[0] === a); return x ? x[1] : 0; };
+const recTot = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r ? r.reduce((t, z) => t + z[1], 0) : 0; };
+const recTop = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r && r.length ? r[0][1] : 0; };
+const pickKey = (p, a) => { const t = recTot(p), m = recMaps(p, a); return (p.prof[a] || 0) + (t ? 25 * m / t : 0) + (m >= 3 ? 10 : 0); };
+const roleOk = (p, a) => { const r = ROLEFIX.get(p.id); return !r || (AG[a] && AG[a].role === r); };
+const profOrder = p => AG.map((_, i) => i).filter(a => roleOk(p, a)).sort((x, y) => pickKey(p, y) - pickKey(p, x));
 function famPool(p, k) { return profOrder(p).slice(0, k || 4); }
-function newPool(p) { const o = profOrder(p); return o.slice(6).filter(i => (p.prof[i] || 0) < 60); }
+function newPool(p) { const o = profOrder(p); return o.slice(6).filter(i => (p.prof[i] || 0) < 60 && recMaps(p, i) < 3); }
+/* recent-use fit of a comp, 0..1: each player's maps on his agent against his most played agent, averaged */
+function recentFit(pl, ags) { return pl.reduce((t, p, i) => { const top = recTop(p); return t + (top ? Math.min(1, recMaps(p, ags[i]) / top) : 0); }, 0) / pl.length; }
 /* all comps from each player's k best agents; when a position shape leaves none, k grows to 5 and then 6 */
 function famComps(pl, shape) {
   for (let k = 4; k <= 6; k++) {
@@ -824,7 +846,7 @@ function metaComps(pl, map, shape) {
   const out = [];
   sets.forEach(five => {
     if (!compOk(five, shape)) return;
-    const asg = P5.map(o => { const ags = o.map(j => five[j]); return { ags, s: pl.reduce((t, p, i) => t + (p.prof[ags[i]] || 0), 0) }; }).sort((a, b) => b.s - a.s).slice(0, 3);
+    const asg = P5.map(o => { const ags = o.map(j => five[j]); return { ags, ok: pl.every((p, i) => roleOk(p, ags[i])), s: pl.reduce((t, p, i) => t + pickKey(p, ags[i]), 0) }; }).filter(a => a.ok).sort((a, b) => b.s - a.s).slice(0, 3);
     asg.forEach(a => out.push(a.ags));
   });
   return out;
@@ -848,13 +870,14 @@ async function recommend() {
   const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
-  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return f ? mw / 100 * f.fit : 0; };
+  const rw = META_W[+$("m-rrecent").value];
+  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return (f ? mw / 100 * f.fit : 0) + rw / 100 * recentFit(X.pl, agsOf(c)); };
   const edge = (map, c) => Ys.reduce((t, Y) => t + sim.compEdge(X, Y, map, c), 0) / Ys.length + bonus(map, c) * 200;   /* 1 edge unit is about 0.5%p of round share */
   /* position patterns ticked: all four (or none) = any */
   const shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value), shape = shKeys.length && shKeys.length < 4 ? shKeys.map(k => SHAPES[k]) : null, famR = famComps(X.pl, shape), fams = famR.list, res = [];
   const KN = { fam: "익숙한", new: "새로운", meta: "정석" };
   for (const map of maps) {
-    const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape);
+    const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape) && X.pl.every(p => roleOk(p, curC[p.id]));
     const base = playComp(X, Ys, map, curC, nV, seed + 3);
     const out = { map, cur: { c: curC, r: base } };
     for (const kind of ["fam", "new", "meta"]) {
@@ -882,8 +905,9 @@ async function recommend() {
     /* player -> agent, ordered by position (타격, 감시, 연막, 척후) */
     const rows = X.pl.map(p => ({ p, a: o.c[p.id] })).sort((x, y) => POS.indexOf((AG[x.a] || {}).role) - POS.indexOf((AG[y.a] || {}).role));
     const list = '<div class="shape">' + shapeLabel(ags) + "</div>" + rows.map(({ p, a }) => { const g = AG[a], pr = p.prof[a] || 0, low = !fam.get(p.id).has(a);
-      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (숙련도 상위 4개 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + "</span></div>"; }).join("");
-    const f = metaFit(r.map, ags), fit = f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "";
+      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
+    const f = metaFit(r.map, ags), rf = recentFit(X.pl, ags), nRec = X.pl.filter((p, j) => recMaps(p, ags[j]) >= 3).length, fit = (f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "") +
+      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>";
     const tip = Ys.length > 1 ? ' data-tip="' + esc("상대별 맵 승률: " + o.r.per.map(x => x.name + " " + pct(x.mw)).join(", ")) + '"' : "";
     let res_ = '<div class="rec-r"' + tip + '><b class="big">' + pct(o.r.mw) + "</b>";
     if (base && o.same) res_ += ' <span class="badge">현재 조합 유지</span>';
@@ -903,7 +927,10 @@ async function recommend() {
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted'>" + (oppL ? esc(oppL.name) + "의 " + Ys.length + "팀과 맵마다 같은 판수씩 붙여 합친 결과로 고릅니다(맵 승률에 마우스를 올리거나 누르면 상대별 승률). 선수가 5명보다 적은 팀은 빈 자리를 대체 선수로 채웁니다." + (skipped.length ? " 실제 선수가 3명 미만이라 뺀 팀: " + skipped.map(k => esc(teamName(k))).join(", ") + "." : "") + " " : "") +
     "조합마다 포지션 구성(타격, 감시, 연막, 척후. 바이퍼는 감시)과 선수별 요원, 그 요원의 숙련도, 정석 일치도를 보여 줍니다. 포지션마다 1~2명이고 " + (shape ? "구성은 " + shape.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join(" / ")).join(", ") + " 중에서 골랐습니다. " : "2명인 포지션은 결과에 따라 정해집니다. ") +
-    "밑줄 친 요원은 그 선수의 숙련도 상위 4개 밖의 요원입니다." + (famR.k > 4 ? " 이 구성은 상위 4개 요원만으로 만들 수 없어 익숙한 조합을 상위 " + famR.k + "개 요원까지 넓혀 찾았습니다." : "") +
+    "요원 순위는 숙련도에 최근 1년(" + DATA.recent_agents.from + "~" + DATA.recent_agents.to + " 대회) 사용 비중을 더해 정해, 최근에 쓴 요원이 먼저 후보에 들어갑니다(숙련도 + 25 x 사용 비중 + 3맵 이상이면 10). " +
+    (rw ? "순위를 정할 때 다섯 명 모두 최근 가장 많이 쓴 요원이면 라운드 승률 " + rw + "%p만큼 더 쳐 줍니다. " : "") +
+    (X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 지정: " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") + ". " : "") +
+    "밑줄 친 요원은 그 선수의 요원 순위 4위 밖의 요원입니다." + (famR.k > 4 ? " 이 구성은 상위 4개 요원만으로 만들 수 없어 익숙한 조합을 상위 " + famR.k + "개 요원까지 넓혀 찾았습니다." : "") +
     " 정석 조합은 맵별 정석 요원 목록에서 자리마다 하나씩 고르고 다섯 번째는 기사 추천 조합, 필수 요원, 다른 정석 후보에서 고른 뒤, 숙련도 합이 높은 순서로 선수에게 나눠 준 조합들 중에서 스크림으로 골랐습니다. 정석 일치도: 정석 자리 수, 필수 요원(기사), 기사 추천 조합과 겹치는 요원 수." +
     (mw ? " 순위를 정할 때 정석 일치도가 완전하면 라운드 승률 " + mw + "%p만큼 더 쳐 줍니다(표시한 승률은 스크림 결과 그대로)." : " 정석 반영은 꺼져 있어 순위는 스크림 결과만으로 정했습니다.") +
     " 적용을 누르면 그 맵의 요원 조합 설정으로 저장되고, 시뮬레이션 옵션이 요원 조합 지정일 때 쓰입니다.</p></div>";

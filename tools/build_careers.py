@@ -70,6 +70,8 @@ for e in E:
     if not p or vid_of.get(p["id"]) != e["vid"]: continue
     rows[p["id"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
 for pid, vid in EXTRA.get("_vid", {}).items(): vid_of.setdefault(pid, vid)
+vid_rev = {}
+for pid, vid in vid_of.items(): vid_rev.setdefault(vid, pid)
 byvid = defaultdict(list)
 for e in E:
     if e.get("maps") and e.get("acs") is not None: byvid[e["vid"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
@@ -93,6 +95,21 @@ for p in players:
         if lp: out[pid]["lp"] = {"title": lp["title"], "name": lp.get("name"), "country": lp.get("country")}
 json.dump(out, open(D("careers.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 json.dump(evs, open(D("events.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+# recent agent use: maps on each agent (event maps x the event's agent share on vlr.gg) at events that started in the
+# 365 days up to the latest event start in the data -> data/recent_agents.json {"from", "to", "p": {player id: [[agent index, maps]]}}
+AGI = {a["en"].lower().replace("/", ""): i for i, a in enumerate(json.load(open(D("agents.json"), encoding="utf-8")))}
+last = max(datetime.strptime(v[1], "%Y-%m-%d") for v in evs.values())
+since = (last.replace(year=last.year - 1)).strftime("%Y-%m-%d")
+rec = defaultdict(lambda: defaultdict(float))
+for e in E:
+    if not e.get("maps") or not e.get("ag") or evs[e["ev"]][1] < since: continue
+    pid = vid_rev.get(e["vid"])
+    if not pid: continue
+    for slug, pc in e["ag"]:
+        if slug in AGI: rec[pid][AGI[slug]] += e["maps"] * pc / 100
+json.dump({"from": since, "to": last.strftime("%Y-%m-%d"), "p": {pid: sorted([[i, round(m, 1)] for i, m in d.items() if m >= 0.5], key=lambda x: -x[1]) for pid, d in rec.items()}},
+          open(D("recent_agents.json"), "w", encoding="utf-8"), separators=(",", ":"))
+print("recent agents", since, "to", last.strftime("%Y-%m-%d"), len(rec), "players")
 miss = [p["id"] for p in players if p["id"] not in vid_of]
 print(json.dumps({"players": len(players), "with_vlr_id": len(vid_of), "with_team_history": sum(1 for v in out.values() if v["teams"]),
                   "with_event_rows": sum(1 for v in out.values() if v["ev"]), "events": len(evs), "no_vlr_id": len(miss)}, ensure_ascii=False))

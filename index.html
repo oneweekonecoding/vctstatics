@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204082838">
+<link rel="stylesheet" href="css/style.css?v=20261204091431">
 </head>
 <body>
 <header class="top">
@@ -191,6 +191,8 @@
       <label>조합 추천 대상 <select id="m-rteam"><option value="0">팀 A</option><option value="1">팀 B</option></select></label>
       <label>붙어 볼 상대 <select id="m-ropp"></select></label>
       <label>정석 반영 <select id="m-rmeta"><option value="0">끔 (스크림 결과만)</option><option value="1" selected>보통 (완전 일치 +0.5%p)</option><option value="2">강하게 (완전 일치 +1.5%p)</option></select></label>
+      <label>최근 사용 반영 <select id="m-rrecent"><option value="0">끔</option><option value="1" selected>보통 (+0.5%p)</option><option value="2">강하게 (+1.5%p)</option></select></label>
+      <div class="shapebox" id="m-rroles"></div>
       <div class="shapebox"><span class="lbl">포지션 구성 (여러 개 선택, 모두 켜면 자동)</span><div id="m-rshape" class="chips">
         <label class="chip"><input type="checkbox" value="duelist" checked> 2타격 / 1감시 / 1연막 / 1척후</label>
         <label class="chip"><input type="checkbox" value="sentinel" checked> 1타격 / 2감시 / 1연막 / 1척후</label>
@@ -322,8 +324,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204082838";</script>
-<script src="engine/sim_core.js?v=20261204082838"></script>
-<script src="js/app.js?v=20261204082838"></script>
+<script>window.VCT_VER = "20261204091431";</script>
+<script src="engine/sim_core.js?v=20261204091431"></script>
+<script src="js/app.js?v=20261204091431"></script>
 </body>
 </html>
