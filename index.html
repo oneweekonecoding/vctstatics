@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204115039">
+<link rel="stylesheet" href="css/style.css?v=20261204115643">
 </head>
 <body>
 <header class="top">
@@ -22,7 +22,6 @@
 <nav class="tabs" role="tablist">
   <button class="tab active" data-tab="roster" role="tab">로스터 편집</button>
   <button class="tab" data-tab="season" role="tab">시즌 측정</button>
-  <button class="tab" data-tab="match" role="tab">맞대결</button>
   <button class="tab" data-tab="scrim" role="tab">스크림</button>
   <button class="tab" data-tab="db" role="tab">선수 DB</button>
   <button class="tab" data-tab="about" role="tab">측정 방법</button>
@@ -159,10 +158,11 @@
 </section>
 
 <!-- ===================== 3. 맞대결 ===================== -->
-<section id="tab-match" class="tabpane">
+<!-- ===================== 3-2. 스크림 ===================== -->
+<section id="tab-scrim" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>맞대결</h2></div>
-    <div id="m-slot">
+    <div class="card-h"><h2>스크림</h2></div>
+    <div id="s-slot">
     <div id="m-shared">
     <div class="row wrap gap settings">
       <label class="grow">팀 A <select id="m-a"></select></label>
@@ -190,28 +190,6 @@
     </div>
     </div>
     </div>
-    <div class="subsec">
-      <div class="row wrap gap settings">
-        <label>방식
-          <select id="m-bo"><option value="1">Bo1</option><option value="3" selected>Bo3</option><option value="5">Bo5</option></select>
-        </label>
-        <div class="row wrap gap settings" id="m-maps"></div>
-      </div>
-      <div class="row gap">
-        <button id="m-many" class="primary">1,000회 측정</button>
-        <button id="m-one">경기 1회 예시 보기</button>
-        <span id="m-msg" class="muted"></span>
-      </div>
-    </div>
-  </div>
-  <div id="m-out"></div>
-</section>
-
-<!-- ===================== 3-2. 스크림 ===================== -->
-<section id="tab-scrim" class="tabpane">
-  <div class="card">
-    <div class="card-h"><h2>스크림</h2><span class="muted">팀, 시즌, 전술 설정은 맞대결 탭과 같이 쓰입니다</span></div>
-    <div id="s-slot"></div>
     <div class="subsec">
       <h3>스크림</h3>
       <div class="row wrap gap settings">
@@ -366,8 +344,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204115039";</script>
-<script src="engine/sim_core.js?v=20261204115039"></script>
-<script src="js/app.js?v=20261204115039"></script>
+<script>window.VCT_VER = "20261204115643";</script>
+<script src="engine/sim_core.js?v=20261204115643"></script>
+<script src="js/app.js?v=20261204115643"></script>
 </body>
 </html>

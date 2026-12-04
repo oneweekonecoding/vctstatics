@@ -155,8 +155,7 @@ function initUI() {
   $("t-share").onclick = shareLink;
   $("run-season").onclick = runSeason;
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
-  $("m-bo").onchange = renderMapPickers;
-  $("m-one").onclick = matchOne; $("m-many").onclick = matchMany; $("m-scrim").onclick = scrim; $("m-rec").onclick = recommend;
+  $("m-scrim").onclick = scrim; $("m-rec").onclick = recommend;
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
   ["m-a", "m-b", "m-rteam"].forEach(id => $(id).addEventListener("change", renderRoleFix));
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
@@ -166,8 +165,7 @@ function initUI() {
     if (ed.length && !confirm(ed.map(teamName).join(", ") + "의 로스터, 요원 조합, 공격/수비 설정(모든 맵)을 원래대로 되돌릴까요?")) return;
     keys.forEach(resetTeam);
     $("m-tac").value = "both"; tacView = "*"; $("m-tmap").value = "*";
-    document.querySelectorAll("#m-maps select").forEach(x => x.value = "");
-    $("m-out").innerHTML = ""; $("s-out").innerHTML = ""; refreshAll(); ($("tab-scrim").classList.contains("active") ? $("s-msg") : $("m-msg")).textContent = "두 팀을 원래 상태로 되돌렸습니다.";
+    $("s-out").innerHTML = ""; refreshAll(); $("s-msg").textContent = "두 팀을 원래 상태로 되돌렸습니다.";
   };
   $("m-ropp").innerHTML = '<option value="">팀 B (맞대결 상대)</option>' + LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
   $("m-sopp").innerHTML = $("m-ropp").innerHTML.replace("팀 B (맞대결 상대)", "팀 B");
@@ -183,13 +181,13 @@ function initUI() {
   initTips(); renderCal();
   selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
   fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
-  renderMapPickers(); renderDB(); renderTac(); renderRoleFix();
+  renderDB(); renderTac(); renderRoleFix();
 }
 function showTab(t) {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   document.querySelectorAll(".tabpane").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
   if (t === "season" && curKey) { const L = TEAM_LEAGUE.get(curKey); if (L && !LAST) $("o-league").value = L.id; }
-  if (t === "match" || t === "scrim") { $(t === "match" ? "m-slot" : "s-slot").appendChild($("m-shared")); fillTeamSelects(); renderTac(); }
+  if (t === "scrim") { fillTeamSelects(); renderTac(); }
   if (t === "db") renderDB();
 }
 function fillTeamSelects() {
@@ -730,77 +728,17 @@ function renderCal() {
 }
 
 /* ------------------------------------------------------------------ match */
-function renderMapPickers() {
-  const bo = +$("m-bo").value, all = DATA.maps.all, prev = [...document.querySelectorAll("#m-maps select")].map(s => s.value);
-  $("m-maps").innerHTML = Array.from({ length: bo }, (_, i) => "<label>" + (i + 1) + '세트 맵<select data-map="' + i + '"><option value="">무작위 (맵 풀)</option>' + all.map(m => "<option>" + m + "</option>").join("") + "</select></label>").join("");
-  document.querySelectorAll("#m-maps select").forEach((s, i) => { if (prev[i]) s.value = prev[i]; });
-}
-function pickMaps(rnd) {
-  const chosen = [...document.querySelectorAll("#m-maps select")].map(s => s.value);
-  const left = DATA.maps.pool.filter(m => !chosen.includes(m)).sort(() => rnd() - 0.5);
-  return chosen.map(m => m || left.pop() || DATA.maps.pool[Math.floor(rnd() * DATA.maps.pool.length)]);
-}
 function matchTeams() {
   const a = $("m-a").value, b = $("m-b").value, y = +$("m-year").value;
-  const msg = $("tab-scrim").classList.contains("active") ? $("s-msg") : $("m-msg");
+  const msg = $("s-msg");
   if (a === b) { msg.textContent = "서로 다른 팀을 고르세요."; return null; }
   msg.textContent = "";
   const mode = $("m-tac").value;
   return [buildTeam(a, y, mode), buildTeam(b, y, mode)];
 }
-async function matchMany() {
-  const tm = matchTeams(); if (!tm) return; const [A, B] = tm, bo = +$("m-bo").value, N = 1000;
-  const btn = $("m-many"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed); const rnd = mulberry32(seed ^ 0x51ed);
-  const score = {}; let wa = 0, maps = 0, mw = 0; const rd = [0, 0]; let acc = [[], []];
-  for (let i = 0; i < N; i++) {
-    const s = sim.simulateSeries(A, B, { bo, maps: pickMaps(rnd) });
-    if (s.winner === 0) wa++; const k = s.series.join("-"); score[k] = (score[k] || 0) + 1;
-    s.maps.forEach(m => { maps++; if (m.winner === 0) mw++; rd[0] += m.score[0]; rd[1] += m.score[1]; });
-    acc[0].push(...s.box[0]); acc[1].push(...s.box[1]);
-    if (i % 100 === 99) { acc = acc.map(a => sim.sumLines(a)); $("m-msg").textContent = (i + 1) + " / " + N; await frame(); }
-  }
-  acc = acc.map(a => sim.sumLines(a));
-  $("m-msg").textContent = "시드 " + seed; btn.disabled = false;
-  const pa = wa / N, e = 1.96 * Math.sqrt(pa * (1 - pa) / N);
-  const keys = Object.keys(score).sort((a, b) => { const [a0, a1] = a.split("-").map(Number), [b0, b1] = b.split("-").map(Number); return (b0 - b1) - (a0 - a1); });
-  let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 시리즈 승률</div><div class="v">' + pct(pa) + '</div><div class="s">95% 범위 +-' + pct(e) + "</div></div>" +
-    '<div class="tile"><div class="k">' + esc(B.name) + ' 시리즈 승률</div><div class="v">' + pct(1 - pa) + '</div><div class="s">Bo' + bo + "</div></div>" +
-    '<div class="tile"><div class="k">' + esc(A.name) + ' 맵 승률</div><div class="v">' + pct(mw / maps) + '</div><div class="s">' + maps.toLocaleString() + "맵</div></div>" +
-    '<div class="tile"><div class="k">맵당 라운드</div><div class="v">' + fx(rd[0] / maps) + " : " + fx(rd[1] / maps) + '</div><div class="s">' + esc(A.name) + " : " + esc(B.name) + "</div></div>" +
-    acsTiles([A, B], acc, maps) + "</div>";
-  h += '<div class="card"><div class="card-h"><h3>세트 스코어 분포</h3><span class="muted">' + esc(A.name) + " 기준</span></div><div class=\"h2h\">" + keys.map(k => "<div>" + k + '</div><div class="bar" data-tip="' + k + ": " + pct(score[k] / N) + '"><div style="width:' + (score[k] / N * 100).toFixed(1) + '%"></div></div><div class="num">' + pct(score[k] / N) + "</div>").join("") + "</div></div>";
-  [0, 1].forEach(t => { h += '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + ' 측정 기록</h3><span class="muted">' + maps.toLocaleString() + '맵 평균</span></div><div class="scroll"><table class="data" id="mm' + t + '"></table></div></div>'; });
-  $("m-out").innerHTML = h;
-  [0, 1].forEach(t => boxTable($("mm" + t), acc[t], [A, B][t], maps, true));
-}
 function acsTiles(TT, lines, maps) {
   return [0, 1].map(t => '<div class="tile"><div class="k">' + esc(TT[t].name) + ' 예상 평균 ACS</div><div class="v">' + fx(teamAcs(lines[t]), 0) + " " + gradeBadge(teamRt(lines[t]), maps) + '</div><div class="s">팀 평균 레이팅 ' + fx(teamRt(lines[t]), 2) + ", 최고 ACS " +
     (lines[t].length ? (L => esc(L.name) + " " + L.acs)(lines[t].slice().sort((a, b) => b.acs - a.acs)[0]) : "-") + "</div></div>").join("");
-}
-function matchOne() {
-  const tm = matchTeams(); if (!tm) return; const [A, B] = tm, bo = +$("m-bo").value;
-  const seed = seedVal(); sim.reseed(seed);
-  const s = sim.simulateSeries(A, B, { bo, maps: pickMaps(mulberry32(seed ^ 0x51ed)) });
-  $("m-msg").textContent = "예시 1회 (시드 " + seed + "). 확률은 1,000회 측정을 보세요.";
-  const out = $("m-out");
-  const view = idx => {
-    const isAll = idx < 0, m = isAll ? null : s.maps[idx];
-    let h = '<div class="card"><div class="score-big"><span class="tn">' + esc(A.name) + "</span>" + s.series[0] + " : " + s.series[1] + '<span class="tn">' + esc(B.name) + "</span></div>" +
-      '<div class="maps-res"><div class="mapchip' + (isAll ? " active" : "") + '" data-view="-1">시리즈 합계</div>' +
-      s.maps.map((mm, i) => '<div class="mapchip' + (i === idx ? " active" : "") + '" data-view="' + i + '">' + esc(mm.map) + " <b>" + mm.score[0] + " - " + mm.score[1] + "</b></div>").join("") + "</div>";
-    if (m) {
-      const how = { elim: "K", time: "T", det: "S", defuse: "D" };
-      h += '<div class="muted">라운드별 승리 팀 (K 전멸, S 스파이크 폭발, D 해체, T 시간 종료)</div><div class="rounds">' +
-        m.rounds.map((r, i) => (i === 12 || (i >= 24 && i % 2 === 0) ? '<span class="sep"></span>' : "") + '<span class="r ' + (r.winner === 0 ? "a" : "b") + '" data-tip="' + esc((i + 1) + "라운드: " + (r.winner === 0 ? A.name : B.name) + " 승 (" + (r.atk === r.winner ? "공격" : "수비") + (r.site ? ", " + r.site + " 사이트 " + APKO[r.ap] + " vs " + DPKO[r.dp] + (r.setup ? (r.setup === r.site ? " (그 지점)" : " (" + r.setup + ")") : "") : "") + ", " + { elim: "전멸", time: "시간 종료", det: "스파이크 폭발", defuse: "스파이크 해체" }[r.how] + ") / 구매 " + r.buy.join(" vs ")) + '">' + how[r.how] + "</span>").join("") +
-        '</div><div class="legend"><span><i style="background:var(--series-1)"></i>' + esc(A.name) + '</span><span><i style="background:var(--series-2)"></i>' + esc(B.name) + "</span></div>";
-    }
-    h += "</div>";
-    [0, 1].forEach(t => { h += '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + '</h3><span class="muted">' + (isAll ? "시리즈 합계" : esc(m.map)) + '</span></div><div class="scroll"><table class="data" id="mb' + t + '"></table></div></div>'; });
-    out.innerHTML = h;
-    [0, 1].forEach(t => boxTable($("mb" + t), isAll ? s.box[t] : m.box[t], [A, B][t], 1, false));
-    out.querySelectorAll("[data-view]").forEach(c => c.onclick = () => view(+c.dataset.view));
-  };
-  view(s.maps.length === 1 ? 0 : -1);
 }
 
 /* scrim: the same two teams play N maps on each chosen map, alternating the starting side, with each team's comp for that map */
@@ -810,6 +748,7 @@ async function scrim() {
   const maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
   const res = maps.map(m => ({ map: m, w: 0, n: 0, ra: 0, rb: 0, atk: [0, 0], def: [0, 0], box: [[], []], comp: [null, null], site: [{}, {}], ap: [{}, {}], dp: [{}, {}] }));
+  const D = newDetail();
   for (const r of res) {
     for (let i = 0; i < N; i++) {
       const g = sim.simulateMap(A, B, { map: r.map, startAtk: i % 2 });
@@ -820,6 +759,7 @@ async function scrim() {
         if (x.site) { const k = x.site + (x.setup ? (x.setup === x.site ? "|stack" : "|other") : "|even"), st = r.site[x.atk][k] = r.site[x.atk][k] || [0, 0]; st[1]++; if (x.winner === x.atk) st[0]++; }
       });
       r.box[0].push(...g.box[0]); r.box[1].push(...g.box[1]);
+      [0, 1].forEach(t => g.box[t].forEach(L => D.add(t, { map: r.map }, L)));
       if (i % 50 === 49) { r.box = r.box.map(b => sim.sumLines(b)); }
     }
     r.box = r.box.map(b => sim.sumLines(b));
@@ -840,8 +780,9 @@ async function scrim() {
   h += '<div class="card"><div class="card-h"><h3>공격/수비 방식 사용</h3><span class="muted">방식별 사용 비율 (그 방식을 쓴 라운드의 승률). 자동이면 상대에 맞춰 바뀐 결과입니다.</span></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">맵</th><th class="l">팀</th><th class="l">공격 방식</th><th class="l">수비 방식</th></tr></thead><tbody>' +
     res.flatMap(r => [0, 1].map(t => '<tr><td class="l">' + esc(r.map) + '</td><td class="l">' + esc([A, B][t].name) + '</td><td class="l">' + pcell(r.ap[t], APKO) + '</td><td class="l">' + pcell(r.dp[t], DPKO) + "</td></tr>")).join("") +
     "</tbody></table></div></div>";
-  h += '<div id="sc-box"></div>';
+  h += '<div id="sc-box"></div><div id="sc-detail"></div>';
   $("s-out").innerHTML = h;
+  renderDetail($("sc-detail"), D, [A, B], { map: maps });
   const showBox = i => {
     const r = i < 0 ? null : res[i], lines = r ? r.box : [0, 1].map(t => sim.sumLines(res.flatMap(x => x.box[t]))), n = r ? r.n : tot.n;
     $("sc-box").innerHTML = [0, 1].map(t => '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + '</h3><span class="muted">' + (r ? esc(r.map) : "전체 맵") + ", " + n + '맵 평균</span></div><div class="scroll"><table class="data" id="sb' + t + '"></table></div></div>').join("");
@@ -1037,6 +978,75 @@ async function recommend() {
     $("s-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
 }
+/* ------------------------------------------------------------------ scrim detail stats
+   newDetail: per team t, per grouping (map, opponent) and player, the summed box line and the number of maps; per player
+   every map's ACS, K/D, rating and ADR for the spread. renderDetail: a player x map (or opponent) table for one chosen
+   metric, coloured against the player's own all-maps value, and the per-map spread of ACS, K/D and rating. */
+function newDetail() {
+  const G = new Map(), S = new Map();
+  return {
+    G, S,
+    add(t, groups, L) {
+      for (const dim in groups) { const k = t + "|" + dim + "|" + groups[dim] + "|" + L.id; let a = G.get(k); if (!a) G.set(k, a = { lines: [], n: 0 }); a.lines.push(L); a.n++; if (a.lines.length > 300) a.lines = sim.sumLines(a.lines); }
+      const k = t + "|" + L.id; let a = S.get(k); if (!a) S.set(k, a = { all: [], n: 0, acs: [], kd: [], r: [], adr: [] }); a.all.push(L); a.n++; if (a.all.length > 300) a.all = sim.sumLines(a.all);
+      a.acs.push(L.acs); a.kd.push(L.d ? L.k / L.d : L.k); a.r.push(L.rating); a.adr.push(L.adr);
+    },
+    line(t, dim, g, id) { const a = G.get(t + "|" + dim + "|" + g + "|" + id); return a ? { L: sim.sumLines(a.lines)[0], n: a.n } : null; },
+    total(t, id) { const a = S.get(t + "|" + id); return a ? { L: sim.sumLines(a.all)[0], n: a.n, s: a } : null; },
+  };
+}
+const DMET = [
+  ["acs", "ACS", L => L.acs, 0], ["kd", "K/D", L => L.kd, 2], ["adr", "ADR", L => L.adr, 0], ["kast", "KAST", L => L.kastPct, 0, "%"], ["kpr", "KPR", L => L.kpr, 2], ["apr", "APR", L => L.apr, 2],
+  ["fkfd", "FK/FD", L => (L.fk + 0.5) / (L.fd + 0.5), 2], ["fk", "첫 킬 (맵당)", (L, n) => L.fk / n, 2], ["fd", "첫 데스 (맵당)", (L, n) => L.fd / n, 2], ["hs", "HS%", L => L.hsPct, 0, "%"],
+  ["k", "킬 (맵당)", (L, n) => L.k / n, 1], ["d", "데스 (맵당)", (L, n) => L.d / n, 1], ["mk3", "3킬+ (맵당)", (L, n) => (L.mk[3] + L.mk[4] + L.mk[5]) / n, 2], ["cl", "클러치 승 (맵당)", (L, n) => L.clutchW / n, 2], ["r", "레이팅", L => L.rating, 2]];
+const qtl = (a, q) => { const b = a.slice().sort((x, y) => x - y), i = (b.length - 1) * q, lo = Math.floor(i); return b.length ? b[lo] + (b[Math.min(b.length - 1, lo + 1)] - b[lo]) * (i - lo) : 0; };
+function renderDetail(el, D, TT, dims) {
+  const st = { m: "acs", dim: "map" };
+  const draw = () => {
+    const met = DMET.find(x => x[0] === st.m), groups = dims[st.dim].length > 1 ? dims[st.dim] : [], f = (L, n) => met[2](L, n), fmt = v => fx(v, met[3]) + (met[4] || "");
+    let h = '<div class="card"><div class="card-h"><h3>세부 지표</h3><div class="row gap"><label>지표 <select data-dm>' + DMET.map(x => '<option value="' + x[0] + '"' + (x[0] === st.m ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></label>" +
+      (dims.opp ? '<label>열 <select data-dd><option value="map"' + (st.dim === "map" ? " selected" : "") + '>맵별</option><option value="opp"' + (st.dim === "opp" ? " selected" : "") + ">상대별</option></select></label>" : "") + "</div></div>";
+    TT.forEach((T, t) => {
+      h += '<div class="scroll"><table class="data compact dmat"><thead><tr><th class="l">' + esc(T.name) + "</th><th>전체</th>" + groups.map(g => "<th>" + esc(g.length > 10 ? g.slice(0, 9) + "." : g) + "</th>").join("") + "</tr></thead><tbody>" +
+        T.pl.map(p => { const tot = D.total(t, p.id); if (!tot) return ""; const base = f(tot.L, tot.n);
+          return '<tr><td class="l">' + esc(p.name) + "</td><td><b>" + fmt(base) + "</b></td>" + groups.map(g => { const x = D.line(t, st.dim, g, p.id); if (!x) return "<td>-</td>"; const v = f(x.L, x.n), rel = base ? (v - base) / Math.abs(base) : 0;
+            return '<td class="' + (rel >= 0.05 ? "up" : rel <= -0.05 ? "down" : "") + '" data-tip="' + esc(p.name + " " + g + ": " + met[1] + " " + fmt(v) + ", " + x.n + "맵") + '">' + fmt(v) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+    });
+    h += '<div class="muted small">초록은 그 선수 전체 값보다 5% 이상 높음, 빨강은 5% 이상 낮음</div></div>';
+    /* spread over single maps */
+    h += '<div class="card"><div class="card-h"><h3>맵 1판 기준 분포</h3><span class="muted">한 판 한 판의 기록이 얼마나 흔들리는지</span></div><div id="dspread" class="viz"></div>';
+    TT.forEach((T, t) => {
+      h += '<div class="scroll"><table class="data compact"><thead><tr><th class="l">' + esc(T.name) + "</th><th>맵 수</th><th>ACS 평균</th><th>ACS 편차</th><th>하위 10%</th><th>중앙값</th><th>상위 10%</th><th>최고</th><th>ACS 250+</th><th>K/D 1.0+</th><th>레이팅 1.0+</th><th>2킬</th><th>3킬</th><th>4킬</th><th>에이스</th></tr></thead><tbody>" +
+        T.pl.map(p => { const tot = D.total(t, p.id); if (!tot) return ""; const a = tot.s, n = tot.n, mean = avg(a.acs), sd = Math.sqrt(avg(a.acs.map(v => (v - mean) ** 2))), share = (arr, th) => pct(arr.filter(v => v >= th).length / arr.length, 0), mk = tot.L.mk;
+          return '<tr><td class="l">' + esc(p.name) + "</td><td>" + n.toLocaleString() + "</td><td><b>" + fx(mean, 0) + "</b></td><td>" + fx(sd, 0) + "</td><td>" + fx(qtl(a.acs, 0.1), 0) + "</td><td>" + fx(qtl(a.acs, 0.5), 0) + "</td><td>" + fx(qtl(a.acs, 0.9), 0) + "</td><td>" + fx(Math.max(...a.acs), 0) +
+            "</td><td>" + share(a.acs, 250) + "</td><td>" + share(a.kd, 1) + "</td><td>" + share(a.r, 1) + "</td>" + [2, 3, 4, 5].map(k => "<td>" + fx(mk[k] / n, 2) + "</td>").join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+    });
+    h += '<div class="muted small">ACS 250+, K/D 1.0+, 레이팅 1.0+는 그 기준을 넘긴 맵의 비율. 2킬~에이스는 맵당 그 라운드 수</div></div>';
+    el.innerHTML = h;
+    spreadChart($("dspread"), TT.map((T, t) => T.pl.map(p => { const tot = D.total(t, p.id); return tot ? { name: p.name, a: tot.s.acs } : null; }).filter(Boolean)), TT.map(T => T.name));
+    el.querySelector("[data-dm]").onchange = e => { st.m = e.target.value; draw(); };
+    const dd = el.querySelector("[data-dd]"); if (dd) dd.onchange = e => { st.dim = e.target.value; draw(); };
+  };
+  draw();
+}
+/* ACS spread per player: bar from the 10th to the 90th percentile of single maps, dot at the median, tick at the mean */
+function spreadChart(el, teams, names) {
+  const rows = teams.flatMap((ps, t) => ps.map(p => ({ t, name: p.name, lo: qtl(p.a, 0.1), q1: qtl(p.a, 0.25), md: qtl(p.a, 0.5), q3: qtl(p.a, 0.75), hi: qtl(p.a, 0.9), mean: avg(p.a) })));
+  if (!rows.length) { el.innerHTML = ""; return; }
+  const W = Math.max(320, el.clientWidth || 640), rh = 26, ml = 96, mr = 16, mt = 8, mb = 28, H = mt + mb + rh * rows.length, iw = W - ml - mr;
+  const ax = niceAxis(rows.flatMap(r => [r.lo, r.hi]), 6, 5), x = v => ml + (v - ax.lo) / (ax.hi - ax.lo) * iw, col = t => t ? "var(--series-2)" : "var(--series-1)";
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="선수별 맵 1판 ACS 분포">';
+  ax.ticks.forEach(v => { s += '<line x1="' + x(v) + '" x2="' + x(v) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="var(--grid)"/><text x="' + x(v) + '" y="' + (H - mb + 16) + '" text-anchor="middle">' + v.toFixed(0) + "</text>"; });
+  rows.forEach((r, i) => { const cy = mt + rh * i + rh / 2;
+    s += '<text x="' + (ml - 8) + '" y="' + (cy + 4) + '" text-anchor="end">' + esc(r.name) + "</text>";
+    s += '<line x1="' + x(r.lo) + '" x2="' + x(r.hi) + '" y1="' + cy + '" y2="' + cy + '" stroke="' + col(r.t) + '" stroke-width="2" stroke-opacity="0.6"/>';
+    s += '<rect x="' + x(r.q1) + '" y="' + (cy - 6) + '" width="' + Math.max(2, x(r.q3) - x(r.q1)) + '" height="12" rx="4" fill="' + col(r.t) + '" fill-opacity="0.45"/>';
+    s += '<circle cx="' + x(r.md) + '" cy="' + cy + '" r="4.5" fill="' + col(r.t) + '" stroke="var(--surface-1)" stroke-width="2"/>';
+    s += '<line x1="' + x(r.mean) + '" x2="' + x(r.mean) + '" y1="' + (cy - 8) + '" y2="' + (cy + 8) + '" stroke="var(--text-primary)" stroke-width="2"/>';
+    s += '<rect class="hit" x="' + ml + '" y="' + (cy - rh / 2) + '" width="' + iw + '" height="' + rh + '" data-tip="' + esc(r.name + ": ACS 하위 10% " + r.lo.toFixed(0) + ", 25% " + r.q1.toFixed(0) + ", 중앙 " + r.md.toFixed(0) + ", 75% " + r.q3.toFixed(0) + ", 상위 10% " + r.hi.toFixed(0) + ", 평균 " + r.mean.toFixed(0)) + '"/>';
+  });
+  el.innerHTML = s + '</svg><div class="legend">' + names.map((n, t) => '<span><i style="background:' + col(t) + '"></i>' + esc(n) + "</span>").join("") + '<span class="muted">선: 하위 10%~상위 10%, 막대: 25%~75%, 점: 중앙값, 세로선: 평균</span></div>';
+}
 /* scrim against a whole league: team A plays every team of it (at least 3 real players) N maps on each chosen map */
 async function scrimLeague() {
   const L = LEAGUES.find(l => l.id === $("m-sopp").value), a = $("m-a").value, y = +$("m-year").value, mode = $("m-tac").value, N = +$("m-sn").value, sel = $("m-smap").value;
@@ -1045,7 +1055,7 @@ async function scrimLeague() {
   if (!okKeys.length) { $("s-msg").textContent = "상대할 팀이 없습니다."; return; }
   const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
   const A = buildTeam(a, y, mode), opp = okKeys.map(k => ({ k, T: buildTeam(k, y, mode), w: {}, n: {}, ra: 0, rb: 0 }));
-  const mapW = Object.fromEntries(maps.map(m => [m, [0, 0]])); let lines = [], ra = 0, rt = 0;
+  const mapW = Object.fromEntries(maps.map(m => [m, [0, 0]])); let lines = [], ra = 0, rt = 0; const D = newDetail();
   for (const o of opp) {
     for (const m of maps) {
       o.w[m] = 0; o.n[m] = 0;
@@ -1053,6 +1063,7 @@ async function scrimLeague() {
         const g = sim.simulateMap(A, o.T, { map: m, startAtk: i % 2 });
         o.n[m]++; if (g.winner === 0) { o.w[m]++; mapW[m][0]++; } mapW[m][1]++;
         o.ra += g.score[0]; o.rb += g.score[1]; ra += g.score[0]; rt += g.score[0] + g.score[1]; lines.push(...g.box[0]);
+        g.box[0].forEach(L => D.add(0, { map: m, opp: o.T.name }, L));
         if (lines.length > 500) lines = sim.sumLines(lines);
       }
     }
@@ -1072,7 +1083,9 @@ async function scrimLeague() {
     (maps.length > 1 ? "<tr class='teamrow'><td class='l'>권역 전체</td><td><b>" + pct(tw / tn) + "</b></td><td></td>" + maps.map(m => cell(mapW[m][0], mapW[m][1])).join("") + "</tr>" : "") + "</tbody></table></div>" +
     (skipped.length ? '<p class="muted small">제외(선수 3명 미만): ' + skipped.map(k => esc(teamName(k))).join(", ") + "</p>" : "") + "</div>";
   h += '<div class="card"><div class="card-h"><h3>' + esc(A.name) + ' 선수 기록</h3><span class="muted">' + L.name + " 상대 " + tn.toLocaleString() + '맵 평균</span></div><div class="scroll"><table class="data" id="sl-box"></table></div></div>';
+  h += '<div id="sl-detail"></div>';
   $("s-out").innerHTML = h; boxTable($("sl-box"), lines, A, tn, true);
+  renderDetail($("sl-detail"), D, [A], { map: maps, opp: opp.map(o => o.T.name) });
   btn.disabled = false; $("s-msg").textContent = "권역 스크림 시드 " + seed;
 }
 function renderDB() {

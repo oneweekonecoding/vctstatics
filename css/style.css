@@ -297,3 +297,4 @@ details.more .shapebox { margin-top: 8px; }
   #c-table td:nth-child(2) select { width: 100%; max-width: none; }
   #c-table td:nth-child(3) { grid-row: 1; grid-column: 2; text-align: right; }
 }
+table.dmat td, table.dmat th { white-space: nowrap; }
