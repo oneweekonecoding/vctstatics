@@ -16,3 +16,4 @@ if [ -f tools/raw/liquipedia_raw.json ]; then       # Liquipedia cross-check (ne
   python3 tools/merge_liquipedia.py               # birthdates + tools/raw/lp_parsed.json + tools/liquipedia_review.txt
   python3 tools/build_careers.py > /dev/null      # career list again, with Liquipedia dates
 fi
+python3 tools/stamp_version.py                  # new ?v= on css/js/data links so browsers drop cached copies

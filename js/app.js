@@ -27,7 +27,7 @@ function seedVal() { const v = $("g-seed").value; return v === "" ? Math.floor(M
 /* ------------------------------------------------------------------ load */
 async function load() {
   const files = ["players", "league2027", "teams", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta", "regions", "rating_formula", "map_profile", "agent_skills", "tactics_check"];
-  const got = await Promise.all(files.map(f => fetch("data/" + f + ".json").then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
+  const got = await Promise.all(files.map(f => fetch("data/" + f + ".json?v=" + (window.VCT_VER || "")).then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
   DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
   sim = VCTSim.createSim(Object.assign({}, DATA, { teams: [], t2teams: [], mapProfile: DATA.map_profile, agentSkills: DATA.agent_skills }), Object.assign({ seed: 1, defBonusMap: defBonusMap(), ratingCoef: DATA.rating_formula.coef }, ENGINE_CFG));
   P = sim.players; AG = DATA.agents;
@@ -553,6 +553,18 @@ function initTips() {
     tip.textContent = t.dataset.tip; tip.hidden = false;
     const w = tip.offsetWidth; tip.style.left = Math.min(window.innerWidth - w - 8, e.clientX + 12) + "px"; tip.style.top = (e.clientY + 14) + "px";
   });
+  /* touch screens have no hover: a tap on an element with a tip shows it under the element for a few seconds */
+  let tt = 0;
+  document.addEventListener("pointerdown", e => {
+    if (e.pointerType !== "touch") return;
+    const t = e.target.closest && e.target.closest("[data-tip]"); clearTimeout(tt);
+    if (!t) { tip.hidden = true; return; }
+    tip.textContent = t.dataset.tip; tip.hidden = false;
+    const r = t.getBoundingClientRect(), w = Math.min(tip.offsetWidth, window.innerWidth - 16);
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px"; tip.style.top = (r.bottom + 6) + "px";
+    tt = setTimeout(() => { tip.hidden = true; }, 3500);
+  });
+  window.addEventListener("scroll", () => { if (!tip.hidden) tip.hidden = true; }, { passive: true });
 }
 function renderTacAbout() {
   const MP = DATA.map_profile.maps, SK = DATA.agent_skills, tc = DATA.tactics_check || {};
