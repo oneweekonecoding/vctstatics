@@ -10,6 +10,23 @@
   "apr": 0.0949,
   "fkfd": 0.586
  },
+ "t2_movers": 210,
+ "t2_stayers": 444,
+ "shrink_k_maps": {
+  "1": 21.0,
+  "2": 17.6
+ },
+ "t2_mean_t1_equivalent": {
+  "r": 0.901,
+  "acs": 184.818,
+  "kd": 0.89,
+  "kast": 67.209,
+  "adr": 121.804,
+  "kpr": 0.644,
+  "apr": 0.263,
+  "fkfd": 0.823,
+  "hs": 28
+ },
  "own_share_removed": 0.19999999999999996,
  "players_team_adjusted": 1731,
  "ovr_scale": [
@@ -19,5 +36,44 @@
  "player_map_year_to_year_r": -0.015,
  "player_map_pairs": 530,
  "players_with_map_factors": 0,
+ "t2_conversion": {
+  "r": [
+   0.3026,
+   0.5933
+  ],
+  "acs": [
+   61.884,
+   0.6118
+  ],
+  "kd": [
+   0.3503,
+   0.5287
+  ],
+  "kast": [
+   5.0691,
+   0.8741
+  ],
+  "adr": [
+   48.8497,
+   0.5537
+  ],
+  "kpr": [
+   0.2143,
+   0.6067
+  ],
+  "apr": [
+   0.0407,
+   0.7985
+  ],
+  "fkfd": [
+   0.0663,
+   0.7152
+  ],
+  "stayers": [
+   0.3525,
+   0.6385
+  ],
+  "pow_per_rating": 113.39
+ },
  "players": 2344
 }

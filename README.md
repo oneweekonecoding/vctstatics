@@ -22,26 +22,28 @@ python3 -m http.server 8000   # http://localhost:8000
 | 경로 | 내용 |
 |---|---|
 | `index.html`, `css/`, `js/app.js` | 화면 |
-| `engine/sim_core.js` | 라운드 엔진 (Node, 브라우저 공용). 사이트는 `measure: true`, `dayForm: false`, `streakBonus: 0`, `useCoach: false`, `duelScale: 85`으로 씁니다 |
+| `engine/sim_core.js` | 라운드 엔진 (Node, 브라우저 공용). 사이트는 `measure: true`, `dayForm: false`, `streakBonus: 0`, `useCoach: false`, `duelScale: 105`, 맵별 수비 보정(`data/mapmeta.json`)으로 씁니다. 도구 쪽 설정은 `tools/engine_cfg.json` |
 | `data/` | 선수, 팀, 요원, 맵, 생년월일, 대회별 원본 기록, 보정 결과 |
 | `tools/rosters2027.txt`, `tools/build_league2027.py` | 2027 Kickoff 예상 로스터 원본과 변환 |
 | `tools/scrape_events.py`, `tools/scrape_mapstats.py`, `tools/scrape_teammaps.py` | vlr.gg 대회별 팀 전적, 맵별 선수 기록, 팀 맵 기록 수집 (`tools/cache/`에 캐시) |
-| `tools/build_players.py` | 소속팀 성적 보정, 지표 재계산 -> `data/players.json`, `data/build_report.json` |
+| `tools/build_players.py` | 소속팀 성적 보정, 2부 -> 1부 환산(승격 선수 기준), 축소 추정, 지표 재계산 -> `data/players.json`, `data/build_report.json` |
+| `tools/build_regions.py` | 국제전 결과로 권역 보정, 2부 출신 권역별 보정 -> `data/regions.json`, 선수 지표에 반영 |
+| `tools/build_all.sh` | 위 빌드와 엔진 검증을 순서대로 실행 |
 | `tools/build_mapmeta.py` | 맵별 공수 균형, 팀 맵 강약 -> `data/mapmeta.json` |
 | `tools/fetch_birthdates.py` | Liquipedia에서 빠진 생년월일 채우기 (Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행) |
-| `tools/calibrate.js` | 보정 검사. `node tools/calibrate.js '{"duelScale":85,"measure":true}' data/calibration.json` |
+| `tools/calibrate.js` | 엔진 검증. `node tools/calibrate.js '{}' data/calibration.json` |
 
-## 보정 결과 (1부 선수 238명, 소속팀 보정 후 기록 대비)
+## 보정 결과 (1부 선수 238명, 같은 권역끼리 측정, 보정 후 기록 대비)
 | 지표 | 실제 평균 | 측정 평균 | 실제 SD | 측정 SD | 상관 r |
 |---|---|---|---|---|---|
-| KPR | 0.692 | 0.688 | 0.074 | 0.080 | 0.88 |
-| APR | 0.269 | 0.263 | 0.073 | 0.075 | 0.96 |
-| ADR | 129.6 | 130.2 | 12.2 | 12.1 | 0.92 |
-| ACS | 197.5 | 197.1 | 19.9 | 18.7 | 0.85 |
-| KAST | 70.8 | 71.5 | 2.4 | 1.9 | 0.69 |
-| HS% | 28.2 | 28.2 | 4.2 | 4.2 | 0.99 |
-| K/D | 0.992 | 1.000 | 0.107 | 0.109 | 0.88 |
-| FK/FD | 1.013 | 0.979 | 0.203 | 0.211 | 0.96 |
+| KPR | 0.692 | 0.690 | 0.054 | 0.057 | 0.87 |
+| APR | 0.272 | 0.264 | 0.054 | 0.057 | 0.95 |
+| ADR | 129.5 | 130.2 | 8.9 | 8.8 | 0.90 |
+| ACS | 197.2 | 197.1 | 14.6 | 13.5 | 0.83 |
+| KAST | 70.8 | 71.6 | 1.7 | 1.5 | 0.63 |
+| HS% | 28.2 | 28.1 | 4.2 | 4.2 | 0.99 |
+| K/D | 0.991 | 1.000 | 0.079 | 0.078 | 0.85 |
+| FK/FD | 1.013 | 0.990 | 0.147 | 0.151 | 0.91 |
 
 ## 주의
 선수 기록은 2026 Champions 종료 시점 기준입니다. 2027 로스터는 공식 발표가 아닌 예상 로스터입니다. 팬이 만든 비공식 도구이며, VALORANT와 VCT는 Riot Games의 상표입니다.

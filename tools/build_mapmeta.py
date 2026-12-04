@@ -2,7 +2,7 @@
 
 1. Side balance. League-wide defender round win rate on each map (2025-07 onward), shrunk toward the all-map rate
    with 3000 rounds of prior weight. Turned into the engine's defender bonus with the measured conversion
-   (def round win = BASE + SLOPE x bonus, from tools/sidecal.js).
+   (def round win = BASE + SLOPE x bonus, measured by tools/side_conv.js).
 2. Team map strength. Round win rate on a map minus the team's round win rate on all maps. Reliability is measured by
    splitting the records into halves of the year and correlating the same team-map across halves; the deviation is
    multiplied by that reliability (empirical Bayes) and turned into duel power. The app scales it by the share of the
@@ -15,8 +15,9 @@ T = json.load(open(os.path.join(ROOT, "tools", "raw", "teammaps.json"), encoding
 league = json.load(open(os.path.join(ROOT, "data", "league2027.json"), encoding="utf-8"))
 old = {t["key"]: t for t in json.load(open(os.path.join(ROOT, "data", "teams.json"), encoding="utf-8"))}
 POOL = json.load(open(os.path.join(ROOT, "data", "maps.json")))["pool"]
-BASE, SLOPE = 0.440, 0.0072          # engine (duelScale 85): defender round win vs defender bonus (measured)
-POW = 0.0064                         # engine (duelScale 85): round win per unit of team map power (measured)
+import subprocess
+CONV = json.loads(subprocess.check_output(["node", os.path.join(ROOT, "tools", "side_conv.js")]))
+BASE, SLOPE, POW = CONV["base"], CONV["slope"], CONV["pow"]   # measured on the engine with the site settings
 def ym(s): y, m, _ = s.split("/"); return int(y) * 100 + int(m)
 games = [(k, g) for k, t in T.items() for g in t["games"] if ym(g["date"]) >= 202507]
 

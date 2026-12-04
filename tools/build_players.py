@@ -109,14 +109,80 @@ def pot_up(p, recs):
         e = p["A"].get("exp", 60); a = 6 if e < 40 else 4 if e < 60 else 2 if e < 80 else 1
     return max(0, min(15, a + t)), round(trend, 3)
 
+# ---------- 1b. tier-2 -> tier-1 conversion, measured ----------
+# Players with >= 8 tier-2 maps in year y and >= 8 tier-1 maps in y+1 (movers), against tier-1 players in both years
+# (stayers). A tier-2 value x is worth v in tier 1 where stayers(v) = movers(x): both groups regress toward the mean,
+# so this removes the selection of promoted players. Replaces the hand-set t2_discount of the original pipeline.
+yagg = defaultdict(lambda: defaultdict(float))
+for r in events:
+    if not r.get("maps") or r["rating"] is None: continue
+    a = yagg[(r["vid"], r["year"], r["tier"])]; a["m"] += r["maps"]
+    for k in STATS:
+        if r[VLRK[k]] is not None: a[k] += r[VLRK[k]] * r["maps"]
+def lfit(pairs):
+    W = sum(w for _, _, w in pairs); mx = sum(x * w for x, _, w in pairs) / W; my = sum(y * w for _, y, w in pairs) / W
+    b = sum(w * (x - mx) * (y - my) for x, y, w in pairs) / sum(w * (x - mx) ** 2 for x, _, w in pairs); return my - b * mx, b
+T2C = {}; STAY = None
+for k in STATS:
+    st, mv = [], []
+    for (vid, y, t), a in yagg.items():
+        nx = yagg.get((vid, y + 1, 1))
+        if a["m"] < 8 or not nx or nx["m"] < 8: continue
+        (st if t == 1 else mv).append((a[k] / a["m"], nx[k] / nx["m"], min(a["m"], nx["m"])))
+    a1, b1 = lfit(st); a2, b2 = lfit(mv)
+    T2C[k] = ((a2 - a1) / b1, b2 / b1)
+    if k == "r": STAY = (a1, b1); report["t2_movers"] = len(mv); report["t2_stayers"] = len(st)
+OLD = dict(r=(0.72, 0.70, -0.03), acs=(150, 0.72, -6), adr=(98, 0.72, -4), kd=(0.75, 0.70, -0.03), kpr=(0.55, 0.72, -0.02),
+           kast=(66, 0.75, -1), fkfd=(1.0, 0.6, -0.05))
+BASEP = {p["id"]: p for p in json.load(open(os.path.join(ROOT, "tools", "raw", "players_base.json"), encoding="utf-8"))}
+# Shrink strength, measured (empirical Bayes): k = per-map noise variance / true between-player variance of rating,
+# from event-to-event variation of the same player (2025-2026). Low-map players are pulled k maps toward their tier's mean.
+def eb_k(tier):
+    per = defaultdict(list)
+    for r in events:
+        if r["tier"] == tier and r.get("maps") and r["rating"] is not None and r["year"] >= 2025: per[r["vid"]].append((r["rating"], r["maps"]))
+    num = den = 0.0
+    for xs in per.values():
+        if len(xs) < 2: continue
+        W = sum(m for _, m in xs); mu = sum(x * m for x, m in xs) / W; num += sum(m * (x - mu) ** 2 for x, m in xs); den += len(xs) - 1
+    s2 = num / den
+    obs = [(sum(x * m for x, m in xs) / sum(m for _, m in xs), sum(m for _, m in xs)) for xs in per.values()]
+    obs = [o for o in obs if o[1] >= 5]; mu = sum(x for x, _ in obs) / len(obs)
+    tau2 = sum((x - mu) ** 2 for x, _ in obs) / len(obs) - sum(s2 / m for _, m in obs) / len(obs)
+    return s2 / tau2
+KEB = {1: eb_k(1), 2: eb_k(2)}
+report["shrink_k_maps"] = {t: round(v, 1) for t, v in KEB.items()}
+t2raw = defaultdict(lambda: [0.0, 0.0])
+for (vid, y, t), a in yagg.items():
+    if t == 2:
+        for k in STATS: t2raw[k][0] += a[k]; t2raw[k][1] += a["m"]
+T2MEAN = dict(PRIOR, **{k: T2C[k][0] + T2C[k][1] * v[0] / v[1] for k, v in t2raw.items()})
+report["t2_mean_t1_equivalent"] = {k: round(v, 3) for k, v in T2MEAN.items()}
+def restat(p, s_base):
+    """base stats are the weighted record (tier 2 with the base pipeline's hand-set discount, undone here); tier 2 gets the
+    measured conversion; then shrink with the measured k toward the tier's own mean (tier 2: the converted tier-2 mean)"""
+    t = p["tier"]; a = p["maps"] / (p["maps"] + KEB[t]); out = dict(s_base); rec = dict(s_base)
+    for k in STATS:
+        raw = s_base[k]
+        if t == 2:
+            if k in OLD: c, m, o = OLD[k]; raw = (raw - c - o) / m + c
+            elif k == "apr": raw = raw / 0.95
+        rec[k] = raw
+        if t == 2:
+            raw = T2C[k][0] + T2C[k][1] * raw
+        out[k] = a * raw + (1 - a) * (T2MEAN[k] if t == 2 else PRIOR[k])
+    return out, rec
+
 # part of the slope is the player's own effect on his team's results (one of five players), which is not team context
 OWN = 0.8
 report["own_share_removed"] = 1 - OWN
 adjusted = 0
 for p in players:
+    p.pop("ovr0", None); p.pop("radj", None)
     recs = raw.get(p["id"]) or []
     if not p["est"] and p.get("s"):
-        s_raw = p.get("s_raw") or dict(p["s"])
+        s_raw = dict(BASEP[p["id"]]["s"]) if p["id"] in BASEP and BASEP[p["id"]].get("s") else (p.get("s_raw") or dict(p["s"]))
+        conv, rec = restat(p, s_raw); s_raw = {k: round(v, 3) for k, v in conv.items()}; p["s_rec"] = {k: round(v, 3) for k, v in rec.items()}
         s = dict(s_raw); dev, n = ctx.get(p["id"], (0.0, 0))
         if n:
             shrink = n / (n + 10)                 # few matched maps -> smaller shift
@@ -142,7 +208,6 @@ report["ovr_scale"] = [round(BMU, 2), round(BSD, 2)]
 for p in players:
     o = BMU + BSD * (p["_score"] - mu) / sd
     if p["tier"] == 1 and p["est"]: o = min(o, BMU - 4)
-    if p["tier"] == 2: o = min(o - 2, BMU + 1.6 * BSD)
     o -= max(0, 2025 - p["_ly"]) * 1.5
     p["ovr"] = int(round(max(50, min(97, o))))
     del p["_score"], p["_ly"]
@@ -178,6 +243,10 @@ if rmap > 0:
         p.setdefault("mapf", {})[m] = round(rmap * v * w / (w + 300), 3)
     withmap = sum(1 for p in players if p.get("mapf"))
 report["players_with_map_factors"] = withmap
+pw = lambda p: 0.45 * p["ovr"] + 0.2 * p["A"]["aim"] + 0.12 * p["A"]["fire"] + 0.08 * p["A"]["entry"] + 0.07 * p["A"]["util"] + 0.08 * p["A"]["cons"]
+t1 = [p for p in players if p["tier"] == 1 and not p["est"]]
+_, ppr = lfit([(p["s"]["r"], pw(p), 1) for p in t1])
+report["t2_conversion"] = {**{k: [round(a, 4), round(b, 4)] for k, (a, b) in T2C.items()}, "stayers": [round(STAY[0], 4), round(STAY[1], 4)], "pow_per_rating": round(ppr, 2)}
 report["players"] = len(players)
 json.dump(players, open(D("players.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 json.dump(report, open(D("build_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
