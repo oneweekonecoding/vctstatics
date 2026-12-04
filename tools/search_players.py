@@ -2,7 +2,7 @@
 build_careers.py) with vlr.gg player search, then read their player pages for team history.
 A result is accepted only when its name equals the player's name (case-insensitive); with several, the one whose page
 lists the player's 2026 team. Output tools/raw/careers_search.json {"_vid": {player id: vlr id}, vlr id: {cur, past}}."""
-import json, os, re, html
+import json, os, re, html, urllib.parse
 import vlr_fetch as V
 from scrape_careers import parse
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -12,7 +12,8 @@ miss = json.load(open(RAW("no_vlr_id.json")))
 out = {"_vid": {}}
 for n, pid in enumerate(miss):
     p = players[pid]; q = p["name"]
-    h = V.get("https://www.vlr.gg/search/?q=" + re.sub(r"\s", "+", q) + "&type=players")
+    try: h = V.get("https://www.vlr.gg/search/?q=" + urllib.parse.quote_plus(q) + "&type=players")
+    except RuntimeError as ex: print(n, q, "search failed", ex, flush=True); continue
     hits = [(vid, html.unescape(re.sub(r"\s+", " ", t)).strip()) for vid, t in re.findall(r'href="/search/r/player/(\d+)/idx".*?<div class="search-item-title">\s*(.*?)\s*</div>', h, re.S)]
     hits = [v for v, t in hits if t.lower() == q.lower()]
     best = None

@@ -53,14 +53,14 @@ for vid, c in vmap.items():
     pid = c.most_common(1)[0][0]
     vid_of.setdefault(pid, vid)
 for e in E:
-    if not e.get("maps"): continue
+    if not e.get("maps") or e.get("acs") is None: continue      # rows without stats (showmatches) are left out
     p = match(e["name"], e["tag"], e["tier"])
     if not p or vid_of.get(p["id"]) != e["vid"]: continue
     rows[p["id"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
 for pid, vid in EXTRA.get("_vid", {}).items(): vid_of.setdefault(pid, vid)
 byvid = defaultdict(list)
 for e in E:
-    if e.get("maps"): byvid[e["vid"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
+    if e.get("maps") and e.get("acs") is not None: byvid[e["vid"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
 
 out = {}
 for p in players:
