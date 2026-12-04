@@ -170,6 +170,7 @@ function initUI() {
     $("m-out").innerHTML = ""; $("s-out").innerHTML = ""; refreshAll(); ($("tab-scrim").classList.contains("active") ? $("s-msg") : $("m-msg")).textContent = "두 팀을 원래 상태로 되돌렸습니다.";
   };
   $("m-ropp").innerHTML = '<option value="">팀 B (맞대결 상대)</option>' + LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
+  $("m-sopp").innerHTML = $("m-ropp").innerHTML.replace("팀 B (맞대결 상대)", "팀 B");
   $("m-smap").innerHTML = '<option value="*">맵 풀 전체 (' + DATA.maps.pool.length + '개)</option>' + DATA.maps.all.map(m => "<option>" + m + "</option>").join("");
   $("modal-x").onclick = closeModal; $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
@@ -804,6 +805,7 @@ function matchOne() {
 
 /* scrim: the same two teams play N maps on each chosen map, alternating the starting side, with each team's comp for that map */
 async function scrim() {
+  if ($("m-sopp").value) return scrimLeague();
   const tm = matchTeams(); if (!tm) return; const [A, B] = tm, N = +$("m-sn").value, sel = $("m-smap").value;
   const maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
@@ -1034,6 +1036,44 @@ async function recommend() {
     renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
     $("s-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
+}
+/* scrim against a whole league: team A plays every team of it (at least 3 real players) N maps on each chosen map */
+async function scrimLeague() {
+  const L = LEAGUES.find(l => l.id === $("m-sopp").value), a = $("m-a").value, y = +$("m-year").value, mode = $("m-tac").value, N = +$("m-sn").value, sel = $("m-smap").value;
+  const maps = sel === "*" ? DATA.maps.pool.slice() : [sel], nReal = k => rosterOf(k).filter(Boolean).length;
+  const okKeys = L.keys.filter(k => k !== a && nReal(k) >= 3), skipped = L.keys.filter(k => k !== a && nReal(k) < 3);
+  if (!okKeys.length) { $("s-msg").textContent = "상대할 팀이 없습니다."; return; }
+  const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
+  const A = buildTeam(a, y, mode), opp = okKeys.map(k => ({ k, T: buildTeam(k, y, mode), w: {}, n: {}, ra: 0, rb: 0 }));
+  const mapW = Object.fromEntries(maps.map(m => [m, [0, 0]])); let lines = [], ra = 0, rt = 0;
+  for (const o of opp) {
+    for (const m of maps) {
+      o.w[m] = 0; o.n[m] = 0;
+      for (let i = 0; i < N; i++) {
+        const g = sim.simulateMap(A, o.T, { map: m, startAtk: i % 2 });
+        o.n[m]++; if (g.winner === 0) { o.w[m]++; mapW[m][0]++; } mapW[m][1]++;
+        o.ra += g.score[0]; o.rb += g.score[1]; ra += g.score[0]; rt += g.score[0] + g.score[1]; lines.push(...g.box[0]);
+        if (lines.length > 500) lines = sim.sumLines(lines);
+      }
+    }
+    $("s-msg").textContent = "권역 스크림: " + o.T.name + " 완료"; await frame();
+  }
+  lines = sim.sumLines(lines);
+  const tw = opp.reduce((t, o) => t + maps.reduce((u, m) => u + o.w[m], 0), 0), tn = opp.length * maps.length * N;
+  opp.forEach(o => { o.mw = maps.reduce((u, m) => u + o.w[m], 0) / (maps.length * N); });
+  const best = maps.slice().sort((x, z) => mapW[z][0] / mapW[z][1] - mapW[x][0] / mapW[x][1]);
+  let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + " vs " + esc(L.name) + ' 맵 승률</div><div class="v">' + pct(tw / tn) + '</div><div class="s">' + opp.length + "팀, " + tn.toLocaleString() + "맵</div></div>" +
+    '<div class="tile"><div class="k">라운드 승률</div><div class="v">' + pct(ra / rt) + '</div><div class="s">상대 ' + opp.filter(o => o.mw >= 0.5).length + "팀에 우세</div></div>" +
+    '<div class="tile"><div class="k">가장 강한 맵</div><div class="v">' + esc(best[0]) + '</div><div class="s">' + pct(mapW[best[0]][0] / mapW[best[0]][1]) + (best.length > 1 ? ", 가장 약한 맵 " + esc(best[best.length - 1]) + " " + pct(mapW[best[best.length - 1]][0] / mapW[best[best.length - 1]][1]) : "") + "</div></div>" +
+    '<div class="tile"><div class="k">' + esc(A.name) + ' 예상 평균 ACS</div><div class="v">' + fx(teamAcs(lines), 0) + " " + gradeBadge(teamRt(lines), tn) + '</div><div class="s">팀 평균 레이팅 ' + fx(teamRt(lines), 2) + "</div></div></div>";
+  const cell = (w, n) => { const v = w / n; return '<td class="' + (v >= 0.55 ? "up" : v <= 0.45 ? "down" : "") + '">' + pct(v, 0) + "</td>"; };
+  h += '<div class="card"><div class="card-h"><h3>상대별 결과</h3><span class="muted">' + esc(A.name) + " 기준 맵 승률, 맵마다 " + N + "판</span></div><div class=\"scroll\"><table class=\"data\"><thead><tr><th class='l'>상대</th><th>맵 승률</th><th>평균 라운드</th>" + (maps.length > 1 ? maps.map(m => "<th>" + esc(m) + "</th>").join("") : "") + "</tr></thead><tbody>" +
+    opp.slice().sort((x, z) => x.mw - z.mw).map(o => "<tr><td class='l'>" + esc(o.T.name) + "</td><td><b>" + pct(o.mw) + "</b></td><td>" + fx(o.ra / (maps.length * N)) + " : " + fx(o.rb / (maps.length * N)) + "</td>" + (maps.length > 1 ? maps.map(m => cell(o.w[m], o.n[m])).join("") : "") + "</tr>").join("") +
+    (maps.length > 1 ? "<tr class='teamrow'><td class='l'>권역 전체</td><td><b>" + pct(tw / tn) + "</b></td><td></td>" + maps.map(m => cell(mapW[m][0], mapW[m][1])).join("") + "</tr>" : "") + "</tbody></table></div>" +
+    (skipped.length ? '<p class="muted small">제외(선수 3명 미만): ' + skipped.map(k => esc(teamName(k))).join(", ") + "</p>" : "") + "</div>";
+  h += '<div class="card"><div class="card-h"><h3>' + esc(A.name) + ' 선수 기록</h3><span class="muted">' + L.name + " 상대 " + tn.toLocaleString() + '맵 평균</span></div><div class="scroll"><table class="data" id="sl-box"></table></div></div>';
+  $("s-out").innerHTML = h; boxTable($("sl-box"), lines, A, tn, true);
+  btn.disabled = false; $("s-msg").textContent = "권역 스크림 시드 " + seed;
 }
 function renderDB() {
   const list = filterPlayers("db");
