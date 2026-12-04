@@ -848,9 +848,9 @@ function roleFit(ags) {
 /* shape: { pats: position patterns allowed, other: also any other shape (each role at most 2) that meets roleFit.ok };
    null = all four patterns and other */
 /* position-pattern chips (scrim tab, recommendation settings): ticked = allowed, order = priority. A comp's pattern at
-   rank r of n chips adds (n - 1 - r) / (n - 1) x SHAPE_PRIO_W %p of round share when comps are ranked (the first chip
+   rank r of n chips adds (n - 1 - r) / (n - 1) x SHAPE_PRIO_W (3) %p of round share when comps are ranked (the first chip
    the full amount, the last none). The order is kept in the browser. */
-const SHAPE_KEYS = ["duelist", "sentinel", "controller", "initiator", "other"], SHAPE_PRIO_W = 1, SHAPE_STORE = "vct_shape_order";
+const SHAPE_KEYS = ["duelist", "sentinel", "controller", "initiator", "other"], SHAPE_PRIO_W = 3, SHAPE_STORE = "vct_shape_order";
 const SHAPE_NAME = { duelist: "2/1/1/1", sentinel: "1/2/1/1", controller: "1/1/2/1", initiator: "1/1/1/2", other: "그 외" };
 const SHAPE_TIP = { duelist: "타격대 2명", sentinel: "감시자 2명", controller: "전략가 2명", initiator: "척후대 2명", other: "위 네 가지와 다른 구성(예: 타격대 없음)도 정보, 진입, 연막을 갖추면 허용" };
 let SHAPE_ORDER = (() => { try { const o = JSON.parse(localStorage.getItem(SHAPE_STORE) || "null"); if (Array.isArray(o) && o.length === SHAPE_KEYS.length && SHAPE_KEYS.every(k => o.includes(k))) return o; } catch (e) { /* private mode */ } return SHAPE_KEYS.slice(); })();
@@ -948,6 +948,16 @@ function playComp(X, Ys, map, comp, n, seed) {
   if (old) X.compMap[map] = old; else delete X.compMap[map];
   return { rs: rw / rt, mw: mw / N, n: N, rt, per };
 }
+/* rank tabs and swipe on a recommendation card: the track slides to the chosen comp */
+function recSwipe(cd) {
+  const track = cd.querySelector(".rec-track"), tabs = [...cd.querySelectorAll(".rk")]; if (!track || tabs.length < 2) return;
+  let cur = 0; const go = j => { cur = Math.max(0, Math.min(tabs.length - 1, j)); track.style.transform = "translateX(" + (-100 * cur) + "%)"; tabs.forEach((t, x) => t.classList.toggle("on", x === cur)); };
+  tabs.forEach((t, j) => t.onclick = () => go(j));
+  let x0 = null, y0 = 0;
+  track.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; x0 = e.clientX; y0 = e.clientY; });
+  track.addEventListener("pointerup", e => { if (x0 == null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1)); });
+  track.addEventListener("pointercancel", () => { x0 = null; });
+}
 async function recommend() {
   const tm = matchTeams(); if (!tm) return; const side = +$("m-rteam").value, X = tm[side], key = [$("m-a").value, $("m-b").value][side];
   RECPRIO = (AGS.get(key) || {})._p || {};
@@ -966,56 +976,62 @@ async function recommend() {
   /* position patterns ticked: all four (or none) = any */
   const shAll = document.querySelectorAll("#m-rshape input").length, shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value),
     shape = shKeys.length && shKeys.length < shAll ? { pats: shKeys.filter(k => SHAPES[k]).map(k => SHAPES[k]), other: shKeys.includes("other") } : null, famR = famComps(X.pl, shape), fams = famR.list, res = [];
-  const KN = { fam: "익숙한", new: "새로운", meta: "정석" };
+  const KN = { fam: "익숙한", new: "새로운", meta: "정석", prio: "우선 구성" }, KINDS = ["prio", "fam", "new", "meta"], TOP = 3;
+  /* 우선 구성: the first ticked position pattern in the priority order; its candidates are the familiar, new and meta
+     candidates of that pattern */
+  const topShape = SHAPE_ORDER.find(k => !SHAPE_OFF.has(k)) || SHAPE_ORDER[0];
   for (const map of maps) {
     const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape) && X.pl.every(p => roleOk(p, curC[p.id]));
     const base = playComp(X, Ys, map, curC, nV, seed + 3);
-    const out = { map, cur: { c: curC, r: base } };
-    for (const kind of ["fam", "new", "meta"]) {
-      const pool = (kind === "fam" ? fams : kind === "new" ? newComps(X.pl, nNew, rnd, 600, shape) : metaComps(X.pl, map, shape)).map(toC);
-      let fin = pool.map(c => ({ c, e: edge(map, c) })).sort((a, b) => b.e - a.e).slice(0, nf);
-      if (kind === "fam" && curOk && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC });
+    const out = { map, cur: [{ c: curC, r: base }] };
+    const pools = { fam: fams, new: newComps(X.pl, nNew, rnd, 600, shape), meta: metaComps(X.pl, map, shape) };
+    const seenP = new Set(); pools.prio = pools.fam.concat(pools.new, pools.meta).filter(a => { const k = a.join(","); if (seenP.has(k) || shapeKeyOf(a) !== topShape) return false; seenP.add(k); return true; });
+    for (const kind of KINDS) {
+      const pool = pools[kind].map(toC);
+      let fin = pool.map(c => ({ c, e: edge(map, c) })).sort((a, b) => b.e - a.e).slice(0, Math.max(nf, TOP + 1));
+      if ((kind === "fam" || (kind === "prio" && shapeKeyOf(agsOf(curC)) === topShape)) && curOk && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC });
       $("s-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
       const sc = x => x.r.rs + bonus(map, x.c);
-      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n1, seed + 1) })).sort((a, b) => sc(b) - sc(a)).slice(0, nk);
-      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n2, seed + 2) })).sort((a, b) => sc(b) - sc(a));
-      const best = fin[0];
-      out[kind] = best ? { c: best.c, same: keyOf(best.c) === keyOf(curC), r: keyOf(best.c) === keyOf(curC) ? base : playComp(X, Ys, map, best.c, nV, seed + 3) } : null;
-      /* familiar: when the current comp fits the asked positions and scores at least as well on the check maps, keep it */
-      if (kind === "fam" && out.fam && !out.fam.same && curOk && base.rs + bonus(map, curC) >= out.fam.r.rs + bonus(map, out.fam.c)) out.fam = { c: curC, same: true, r: base };
+      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n1, seed + 1) })).sort((a, b) => sc(b) - sc(a)).slice(0, Math.max(nk, TOP));
+      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n2, seed + 2) })).sort((a, b) => sc(b) - sc(a)).slice(0, TOP);
+      /* the kept 3 are measured on the same fresh maps as the current comp and shown by map win rate (gain over current) */
+      out[kind] = fin.map(x => { const same = keyOf(x.c) === keyOf(curC); return { c: x.c, same, r: same ? base : playComp(X, Ys, map, x.c, nV, seed + 3) }; })
+        .sort((a, b) => (b.r.mw - a.r.mw) || (b.r.rs - a.r.rs));
       out[kind + "N"] = pool.length; await frame();
     }
     res.push(out);
   }
   btn.disabled = false; $("s-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + oppName + ")";
-  const KT = { cur: "현재 조합", fam: "익숙한 최적 조합", new: "새로운 최적 조합 (낯선 요원 " + nNew + "명)", meta: "정석 최적 조합" };
-  const card = (r, i, k) => {
-    const o = r[k], base = k === "cur" ? null : r.cur.r;
-    if (!o) return '<div class="rec-opt"><div class="rec-h">' + KT[k] + '</div><div class="muted">조건에 맞는 조합 없음</div></div>';
-    const fam = new Map(X.pl.map(p => [p.id, new Set(famPool(p))])), ags = agsOf(o.c);
-    /* player -> agent, ordered by position (타격, 감시, 연막, 척후) */
+  const KT = { cur: "현재 조합", prio: "우선 구성 최적 (" + SHAPE_NAME[topShape] + ")", fam: "익숙한 최적 조합", new: "새로운 최적 조합 (낯선 요원 " + nNew + "명)", meta: "정석 최적 조합" };
+  const fam = new Map(X.pl.map(p => [p.id, new Set(famPool(p))]));
+  /* one comp: win rate, gain over the current comp, players by position */
+  const slide = (r, i, k, o, j) => {
+    const base = k === "cur" ? null : r.cur[0].r, ags = agsOf(o.c);
     const rows = X.pl.map(p => ({ p, a: o.c[p.id] })).sort((x, y) => POS.indexOf((AG[x.a] || {}).role) - POS.indexOf((AG[y.a] || {}).role));
     const list = '<div class="shape">' + shapeLabel(ags) + "</div>" + rows.map(({ p, a }) => { const g = AG[a], pr = p.prof[a] || 0, low = !fam.get(p.id).has(a);
-      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && fixedOf(p) ? ", 고정" : "") + "</span></div>"; }).join("");
-    const f = metaFit(r.map, ags), rf = recentFit(X.pl, ags), nRec = X.pl.filter((p, j) => recMaps(p, ags[j]) >= 3).length, fit = (f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "") +
-      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>";
+      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (k !== "cur" && fixedOf(p) ? ", 고정" : "") + "</span></div>"; }).join("");
     const tip = Ys.length > 1 ? ' data-tip="' + esc("상대별 맵 승률: " + o.r.per.map(x => x.name + " " + pct(x.mw)).join(", ")) + '"' : "";
-    let res_ = '<div class="rec-r"' + tip + '><b class="big">' + pct(o.r.mw) + "</b>";
-    if (base && o.same) res_ += ' <span class="badge">현재 조합 유지</span>';
+    let h = '<div class="rec-r"' + tip + '><b class="big">' + pct(o.r.mw) + "</b>";
+    if (base && o.same) h += ' <span class="badge">현재 조합 유지</span>';
     else if (base) {
       const d = o.r.mw - base.mw, dr = o.r.rs - base.rs, se = Math.sqrt(2 * 0.25 / o.r.rt), sig = Math.abs(dr) > 1.96 * se;
-      res_ += ' <span class="' + (!sig ? "muted" : d >= 0 ? "up" : "down") + '">(' + (d >= 0 ? "+" : "") + (d * 100).toFixed(1) + "%p)</span>" +
-        '<div class="muted">라운드 ' + pct(o.r.rs) + " (" + (dr >= 0 ? "+" : "") + (dr * 100).toFixed(1) + "%p" + (sig ? "" : ", 차이 미미") + ")</div>";
-    } else res_ += '<div class="muted">라운드 ' + pct(o.r.rs) + "</div>";
-    const worst = Ys.length > 1 ? o.r.per.slice().sort((a, b) => a.mw - b.mw)[0] : null;
-    if (worst) res_ += '<div class="muted">가장 어려운 상대: ' + esc(worst.name) + " " + pct(worst.mw) + "</div>";
-    res_ += "</div>";
-    const btn_ = k !== "cur" && !o.same ? '<button class="small" data-rapply="' + i + ":" + k + '">이 조합 적용</button>' : "";
-    return '<div class="rec-opt' + (k === "cur" ? " cur" : "") + '"><div class="rec-h">' + KT[k] + "</div>" + res_ + list + fit + btn_ + "</div>";
+      h += ' <span class="' + (!sig ? "muted" : d >= 0 ? "up" : "down") + '">(' + (d >= 0 ? "+" : "") + (d * 100).toFixed(1) + "%p)</span>" + (sig ? "" : ' <span class="muted">차이 미미</span>');
+    }
+    h += "</div>";
+    const btn_ = k !== "cur" && !o.same ? '<button class="small" data-rapply="' + i + ":" + k + ":" + j + '">이 조합 적용</button>' : "";
+    return '<div class="rec-slide">' + h + list + btn_ + "</div>";
+  };
+  /* a card: the 1st-3rd comps of one kind, picked with the rank tabs or a sideways swipe (slides with an animation) */
+  const card = (r, i, k) => {
+    const L = r[k] || [];
+    if (!L.length) return '<div class="rec-opt"><div class="rec-h">' + KT[k] + '</div><div class="muted">조건에 맞는 조합 없음</div></div>';
+    const base = k === "cur" ? null : r.cur[0].r;
+    const tabs = L.length > 1 ? '<div class="rk-tabs">' + L.map((o, j) => '<button class="rk' + (j ? "" : " on") + '" data-rk="' + j + '">' + (j + 1) + "순위" + (base && !o.same ? " " + sgn((o.r.mw - base.mw) * 100, 1) : "") + "</button>").join("") + "</div>" : "";
+    return '<div class="rec-opt' + (k === "cur" ? " cur" : "") + '"><div class="rec-h">' + KT[k] + "</div>" + tabs + '<div class="rec-slides"><div class="rec-track">' + L.map((o, j) => slide(r, i, k, o, j)).join("") + "</div></div></div>";
   };
   const metaRef = map => { const m = META()[map]; return m ? '<span class="muted" title="' + esc("정석: " + m.slots.map(g => g.map(koOf).join("/")).join(", ") + (m.why ? " (" + m.why + ")" : "")) + '">필수 ' + koOf(m.must) + " / 기사 조합 " + m.comp.map(koOf).join(", ") + "</span>" : ""; };
   let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", 검증 " + nV + "판, 괄호는 현재 조합 대비</span></div>" +
-    res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
+    res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur"].concat(KINDS).map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted small'>" + [
       skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
       shape ? "구성 " + shape.pats.map(sh => sh.join("/")).concat(shape.other ? ["그 외 역할 분담 충족"] : []).join(", ") : "",
@@ -1023,13 +1039,14 @@ async function recommend() {
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
   $("s-out").innerHTML = h;
+  $("s-out").querySelectorAll(".rec-opt").forEach(recSwipe);
   $("s-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
-    const [i, k] = b.dataset.rapply.split(":"), r = res[+i], c = r[k].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
+    const [i, k, j] = b.dataset.rapply.split(":"), r = res[+i], c = r[k][+j].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
     a[r.map] = Object.fromEntries(Object.entries(c).filter(([pid]) => P.has(pid)));
     AGS.set(key, a); saveEdits(); b.textContent = "적용됨"; b.disabled = true;
     const sw = $("m-tac").value === "auto" || $("m-tac").value === "site"; if (sw) $("m-tac").value = "both";
     renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
-    $("s-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
+    $("s-msg").textContent = r.map + "에 " + KN[k] + " " + (+j + 1) + "순위 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
 }
 /* ------------------------------------------------------------------ player comparison (hexagon)
