@@ -260,8 +260,9 @@ function createSim(data, cfg) {
       }
       const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
       const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
-      /* who takes the next fight: entry-heavy first contact, then players who take more duels in real life (KPR) */
-      const pickW = (tm, isFirst) => { const a = alive[tm]; const w = a.map(i => { const p = T[tm].pl[i]; return isFirst ? (p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20) : 30 + p.A.aim * 0.3 + p.s.kpr * 60; }); let s = w.reduce((x, y) => x + y, 0), r = R() * s; for (let j = 0; j < a.length; j++) { r -= w[j]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
+      /* who takes the next fight: entry-heavy first contact, then players who take more duels in real life. With cfg.pickInv
+         the weight is (kills + deaths per round)^pickInv, so a player's share of later duels follows his real involvement */
+      const pickW = (tm, isFirst) => { const a = alive[tm]; const w = a.map(i => { const p = T[tm].pl[i]; return isFirst ? (p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20) : cfg.pickInv ? Math.pow(p.s.kpr * (1 + 1 / Math.max(0.3, p.s.kd)), cfg.pickInv) : 30 + p.A.aim * 0.3 + p.s.kpr * 60; }); let s = w.reduce((x, y) => x + y, 0), r = R() * s; for (let j = 0; j < a.length; j++) { r -= w[j]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
       while (winner < 0) {
         if (!plant && t >= plantAt && alive[atk].length >= Math.max(1, alive[def].length - 1)) {
           plant = { t };
@@ -309,7 +310,7 @@ function createSim(data, cfg) {
         const L = box[tm][i], k = rk[tm][i], a = ra[tm][i], survived = alive[tm].includes(i);
         const chipMean = Math.max(8, p.s.adr - p.s.kpr * 135 - p.s.apr * 40);
         const dmg = Math.round(k * (120 + R() * 30) + a * (30 + R() * 30) + chipMean * (0.3 + R() * 1.4));
-        L.dmg += dmg; L.cs += dmg + MKB[Math.min(5, k)] + (a && !k ? 25 * a : 0); L.rounds++; L.mk[Math.min(5, k)]++;
+        L.dmg += dmg; L.cs += dmg + MKB[Math.min(5, k)] + (a && !k ? 25 * a : 0) + csOff(p); L.rounds++; L.mk[Math.min(5, k)]++;
         if (survived || kastF[tm][i]) L.kast++;
       }));
       score[winner]++; streak[winner] = Math.max(0, streak[winner]) + 1; streak[1 - winner] = 0;
@@ -324,6 +325,10 @@ function createSim(data, cfg) {
     }
     return { map: opts.map, score, winner: score[0] > score[1] ? 0 : 1, rounds, box: box.map(side => side.map(finishLine)) };
   }
+  /* cfg.csFit [c0, c1, c2]: the engine's own combat score beyond damage per round, fitted as c0 + c1 KPR + c2 APR over
+     simulated players. A player whose real ACS minus ADR is above that line (multi-kills, opening kills worth more) gets the
+     difference added each round, so his ACS keeps his real gap to his ADR. */
+  function csOff(p) { const C = cfg.csFit, s = p.s; if (!C || !s || s.acs == null) return 0; if (p._cso == null) p._cso = s.acs - s.adr - (C[0] + C[1] * s.kpr + C[2] * s.apr); return p._cso; }
   function finishLine(L) {
     const r = Math.max(1, L.rounds);
     const o = Object.assign({}, L, { acs: Math.round(L.cs / r), adr: Math.round(L.dmg / r), kpr: +(L.k / r).toFixed(3), apr: +(L.a / r).toFixed(3), kd: +(L.d ? L.k / L.d : L.k).toFixed(2),

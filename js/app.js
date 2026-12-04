@@ -11,7 +11,7 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
 const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 105, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, year: BASE_YEAR };   // same as tools/engine_cfg.json
+const ENGINE_CFG = { duelScale: 105, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, pickInv: 2, csFit: [-5.5, 95.8, 24.1], year: BASE_YEAR };   // same as tools/engine_cfg.json
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };

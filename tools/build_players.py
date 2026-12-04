@@ -211,8 +211,13 @@ report["ovr_scale"] = [round(BMU, 2), round(BSD, 2)]
 rr = [p["s"]["r"] for p in players if p["tier"] == 1 and not p["est"]]
 MR = sum(rr) / len(rr); SDR = (sum((x - MR) ** 2 for x in rr) / len(rr)) ** 0.5
 report["rating_to_ovr"] = [round(MR, 4), round(SDR, 4), round(BMU, 2), round(BSD, 2)]
+# Role offset (rating points): vlr.gg's rating counts kills and damage most, so support roles read low for the same
+# value to a team. A small fixed plus by main role: initiator > controller > sentinel = flex > duelist.
+ROLE_RT = {"initiator": 0.025, "controller": 0.015, "sentinel": 0.01, "flex": 0.01, "duelist": 0.0}
+report["role_rating_offset"] = ROLE_RT
 for p in players:
     z = (p["s"]["r"] - MR) / SDR if (p.get("s") and not p["est"]) else (p["_score"] - mu) / sd
+    z += ROLE_RT.get(p["role"], 0) / SDR
     o = BMU + BSD * z
     if p["tier"] == 1 and p["est"]: o = min(o, BMU - 4)
     o -= max(0, 2025 - p["_ly"]) * 1.5                       # not active since: 1.5 per missed year

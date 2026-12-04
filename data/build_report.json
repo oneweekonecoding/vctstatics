@@ -39,6 +39,13 @@
   70.25,
   7.47
  ],
+ "role_rating_offset": {
+  "initiator": 0.025,
+  "controller": 0.015,
+  "sentinel": 0.01,
+  "flex": 0.01,
+  "duelist": 0.0
+ },
  "player_map_year_to_year_r": -0.015,
  "player_map_pairs": 530,
  "players_with_map_factors": 0,
@@ -79,7 +86,7 @@
    0.3525,
    0.6385
   ],
-  "pow_per_rating": 122.87
+  "pow_per_rating": 121.76
  },
  "events_n": 198,
  "players": 2344
