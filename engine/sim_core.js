@@ -158,14 +158,16 @@ function createSim(data, cfg) {
   const pow = p => 0.45 * p.ovr + 0.2 * p.A.aim + 0.12 * p.A.fire + 0.08 * p.A.entry + 0.07 * p.A.util + 0.08 * p.A.cons;
 
   /* agent comp: each player's best agent (by proficiency) without duplicates, trying to cover the 4 roles.
-     fixed: player id -> agent index chosen by the user (kept as is; -1 or null means pick automatically) */
-  function pickComp(list, fixed) {
+     fixed: player id -> agent index chosen by the user (kept as is; -1 or null means pick automatically).
+     prio: player id -> agent indexes in the order the user ranked them; a free agent higher on that list is taken first */
+  function pickComp(list, fixed, prio) {
     const used = new Set(), roles = {}, out = {};
     list.forEach(p => { const f = fixed && fixed[p.id]; if (f != null && f >= 0 && AG[f] && !used.has(f)) { out[p.id] = f; used.add(f); roles[AG[f].role] = (roles[AG[f].role] || 0) + 1; } });
     const order = list.filter(p => out[p.id] == null).sort((a, b) => (a.role === "flex") - (b.role === "flex"));
     order.forEach(p => {
       let best = -1, bv = -1e9;
-      AG.forEach((a, i) => { if (used.has(i)) return; const v = (p.prof[i] || 20) - (roles[a.role] ? 12 * roles[a.role] : 0) + (p.topag[0] === a.en ? 6 : 0); if (v > bv) { bv = v; best = i; } });
+      const pr = prio && prio[p.id];
+      AG.forEach((a, i) => { if (used.has(i)) return; const r = pr ? pr.indexOf(i) : -1; const v = (r >= 0 ? 300 - 20 * r : (p.prof[i] || 20)) - (roles[a.role] ? 12 * roles[a.role] : 0) + (p.topag[0] === a.en ? 6 : 0); if (v > bv) { bv = v; best = i; } });
       used.add(best); roles[AG[best].role] = (roles[AG[best].role] || 0) + 1; out[p.id] = best;
     });
     return out;
@@ -180,8 +182,8 @@ function createSim(data, cfg) {
     while (pl.length < 5) pl.push(player({ id: "standin" + pl.length + ":" + name, name: "Stand-in " + (pl.length + 1), role: "flex", ovr: 68, A: { aim: 45, fire: 45, entry: 45, util: 45, cons: 45, exp: 40 } }));
     /* agent comp: automatic pick, then the user's choices for the team (opts.comp, player id -> agent index) and per map
        (opts.compMap[map]). Applied at the start of each map (applyComp). */
-    const base = pickComp(pl, opts.comp || {}), compMap = {};
-    Object.entries(opts.compMap || {}).forEach(([m, c]) => { compMap[m] = pickComp(pl, Object.assign({}, opts.comp || {}, c)); });
+    const base = pickComp(pl, opts.comp || {}, opts.prio), compMap = {};
+    Object.entries(opts.compMap || {}).forEach(([m, c]) => { compMap[m] = pickComp(pl, Object.assign({}, opts.comp || {}, c), opts.prio); });
     pl.forEach(p => setAgent(p, base[p.id]));
     const co = opts.coach || (key && COACH.get(key)) || null;
     return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, compBase: base, compMap, tac: opts.tac || null, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };

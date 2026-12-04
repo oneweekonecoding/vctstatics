@@ -199,10 +199,10 @@ function fillTeamSelects() {
 function renderRoleFix() {
   const box = $("m-rroles"); if (!box || !DATA) return;
   const key = [$("m-a").value, $("m-b").value][+$("m-rteam").value], ids = rosterOf(key).filter(Boolean);
-  const RO = ["duelist", "initiator", "controller", "sentinel"], RK = { duelist: "타격대", initiator: "척후대", controller: "전략가 (연막)", sentinel: "감시자 (바이퍼 포함)" };
-  box.innerHTML = '<span class="lbl">선수별 역할 지정 (' + esc(teamName(key)) + ')</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", top = (DATA.recent_agents.p[id] || []).slice(0, 2).map(z => AG[z[0]] ? AG[z[0]].ko + " " + Math.round(z[1]) : "").join(", ");
-    return '<label class="rolepick">' + esc(p.name) + (top ? ' <span class="muted">(최근 ' + esc(top) + ')</span>' : "") + '<select data-rfix="' + esc(id) + '"><option value="">자동</option>' + RO.map(r => '<option value="' + r + '"' + (v === r ? " selected" : "") + ">" + RK[r] + "</option>").join("") + "</select></label>"; }).join("") +
-    '</div><span class="muted">' + (ids.some(id => ROLEFIX.get(id)) ? "지정한 선수는 그 역할의 요원만 받습니다. 포지션 구성과 맞지 않으면 그 구성은 나오지 않습니다." : "모두 자동이면 역할은 결과에 따라 정해집니다.") + "</span>";
+  const RO = ["duelist", "initiator", "controller", "sentinel"], RK = { duelist: "타격대", initiator: "척후대", controller: "연막", sentinel: "감시자" };
+  box.innerHTML = '<span class="lbl">선수별 역할 고정</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", top = (DATA.recent_agents.p[id] || []).slice(0, 2).map(z => AG[z[0]] ? AG[z[0]].ko + " " + Math.round(z[1]) : "").join(", ");
+    return '<label class="rolepick">' + esc(p.name) + "" + '<select data-rfix="' + esc(id) + '"><option value="">자동</option>' + RO.map(r => '<option value="' + r + '"' + (v === r ? " selected" : "") + ">" + RK[r] + "</option>").join("") + "</select></label>"; }).join("") +
+    '</div>';
   box.querySelectorAll("select[data-rfix]").forEach(el => el.onchange = () => { if (el.value) ROLEFIX.set(el.dataset.rfix, el.value); else ROLEFIX.delete(el.dataset.rfix); renderRoleFix(); });
 }
 /* after a reset: every list, badge and team menu that shows "수정" */
@@ -243,7 +243,32 @@ function renderEditor() {
   $("e-sum").textContent = "평균 레이팅 " + fx(s.rt, 3) + "  /  평균 기록 레이팅 " + fx(s.r, 2) + (s.n < 5 ? "  /  빈 자리 " + (5 - s.n) + "개" : "");
 }
 /* ------------------------------------------------------------------ agent comps (per team; "*" = all maps, or one map) */
-function compOpts(key) { const a = AGS.get(key) || {}, compMap = {}; Object.entries(a).forEach(([m, c]) => { if (m !== "*") compMap[m] = c; }); return { comp: a["*"] || {}, compMap }; }
+/* AGS.get(key)._p: player id -> agent indexes in the order the user dragged them (priority for automatic picks) */
+function compOpts(key) { const a = AGS.get(key) || {}, compMap = {}; Object.entries(a).forEach(([m, c]) => { if (m !== "*" && m !== "_p") compMap[m] = c; }); return { comp: a["*"] || {}, compMap, prio: a._p || null }; }
+const PRIO_N = 6;
+const autoOrder = p => AG.map((_, i) => i).sort((x, y) => ((p.prof[y] || 20) + ((p.topag || [])[0] === AG[y].en ? 6 : 0)) - ((p.prof[x] || 20) + ((p.topag || [])[0] === AG[x].en ? 6 : 0)));
+const prioOf = (key, p) => { const l = ((AGS.get(key) || {})._p || {})[p.id]; return l && l.length ? l.slice(0, PRIO_N) : autoOrder(p).slice(0, PRIO_N); };
+function setPrio(key, pid, list) {
+  const a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
+  if (list) { a._p = a._p || {}; a._p[pid] = list; } else if (a._p) { delete a._p[pid]; if (!Object.keys(a._p).length) delete a._p; }
+  if (Object.keys(a).length) AGS.set(key, a); else AGS.delete(key);
+  saveEdits();
+}
+/* drag to reorder: pointer events, so mouse and touch both work */
+function dragList(box, onDone) {
+  box.querySelectorAll(".pchip").forEach(ch => ch.onpointerdown = e => {
+    if (e.button) return; e.preventDefault(); ch.classList.add("drag"); let moved = false;
+    const mv = ev => {
+      const t = document.elementFromPoint(ev.clientX, ev.clientY), o = t && t.closest(".pchip");
+      if (!o || o === ch || o.parentNode !== ch.parentNode) return;
+      const r = o.getBoundingClientRect(), before = ev.clientX < r.left + r.width / 2;
+      if (before ? o.previousSibling === ch : o.nextSibling === ch) return;
+      ch.parentNode.insertBefore(ch, before ? o : o.nextSibling); moved = true;
+    };
+    const up = () => { document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up); ch.classList.remove("drag"); if (moved) onDone(ch.parentNode); };
+    document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  });
+}
 function setPick(key, view, pid, val) {
   const a = JSON.parse(JSON.stringify(AGS.get(key) || {})), v = a[view] = a[view] || {}, ids = rosterOf(key).filter(Boolean);
   if (val === "") delete v[pid]; else {
@@ -260,7 +285,7 @@ function setPick(key, view, pid, val) {
 }
 function agentOpts(p, cur, view) {
   const RO = ["duelist", "initiator", "controller", "sentinel"];
-  return (view === "*" ? '<option value="">자동 (숙련도 순)</option>' : '<option value="">공통 설정 따름</option><option value="-1"' + (cur === -1 ? " selected" : "") + ">자동 (이 맵만)</option>") +
+  return (view === "*" ? '<option value="">자동 (우선순위 순)</option>' : '<option value="">공통 설정 따름</option><option value="-1"' + (cur === -1 ? " selected" : "") + ">자동 (이 맵만)</option>") +
     RO.map(r => '<optgroup label="' + ROLE[r] + '">' + AG.map((g, i) => [g, i]).filter(([g]) => g.role === r).sort((x, y) => (p.prof[y[1]] || 0) - (p.prof[x[1]] || 0))
       .map(([g, i]) => '<option value="' + i + '"' + (cur === i ? " selected" : "") + ">" + g.ko + " (" + (p.prof[i] || 0) + ")</option>").join("") + "</optgroup>").join("");
 }
@@ -273,13 +298,17 @@ function renderComp() {
   const T = sim.team(ids, compOpts(key)), eff = (compView !== "*" && T.compMap[compView]) || T.compBase, mine = a[compView] || {};
   const RO = ["duelist", "initiator", "controller", "sentinel"];
   const opts = (p, cur) => agentOpts(p, cur, compView);
-  $("c-table").innerHTML = "<thead><tr><th class='l'>선수</th><th class='l'>주 역할</th><th class='l'>설정</th><th class='l'>적용 요원</th><th>숙련도</th></tr></thead><tbody>" + ids.map(id => {
-    const p = P.get(id), ag = eff[id], g = AG[ag], set = mine[id];
-    return "<tr><td class='l'>" + esc(p.name) + "</td><td class='l'>" + ROLE[p.role] + "</td><td class='l'><select data-cpid=\"" + esc(id) + "\">" + opts(p, set) + "</select></td><td class='l" + (set == null || set === -1 ? " dim" : "") + "'>" +
-      (g ? g.ko + " <span class='muted'>" + ROLE[g.role] + "</span>" : "-") + "</td><td" + ((p.prof[ag] || 0) < 60 ? " class='warn'" : "") + ">" + (p.prof[ag] || 0) + "</td></tr>";
+  const custom = (a._p || {});
+  $("c-table").innerHTML = "<thead><tr><th class='l'>선수</th><th class='l'>지정</th><th class='l'>적용</th><th class='l'>자동 우선순위 <span class='muted'>(드래그)</span></th></tr></thead><tbody>" + ids.map(id => {
+    const p = P.get(id), ag = eff[id], g = AG[ag], set = mine[id], pr = prioOf(key, p);
+    return "<tr><td class='l'>" + esc(p.name) + " <span class='muted'>" + ROLE[p.role] + "</span></td><td class='l'><select data-cpid=\"" + esc(id) + "\">" + opts(p, set) + "</select></td><td class='l nowrap" + (set == null || set === -1 ? " dim" : "") + "'>" +
+      (g ? g.ko : "-") + " <span class='" + ((p.prof[ag] || 0) < 60 ? "warn" : "muted") + "'>" + (p.prof[ag] || 0) + "</span></td><td class='l'><div class='plist' data-ppid=\"" + esc(id) + "\">" +
+      pr.map(i => "<span class='pchip" + (i === ag ? " on" : "") + "' data-ag='" + i + "'>" + AG[i].ko + "</span>").join("") + "</div>" + (custom[id] ? " <button class='ghost small' data-pclr=\"" + esc(id) + "\">기본</button>" : "") + "</td></tr>";
   }).join("") + "</tbody>";
+  $("c-table").querySelectorAll(".plist").forEach(b => dragList(b, box => { setPrio(key, box.dataset.ppid, [...box.children].map(c => +c.dataset.ag)); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(key); }));
+  $("c-table").querySelectorAll("[data-pclr]").forEach(b => b.onclick = () => { setPrio(key, b.dataset.pclr, null); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(key); });
   const cnt = {}; ids.forEach(id => { const g = AG[eff[id]]; if (g) cnt[g.role] = (cnt[g.role] || 0) + 1; });
-  $("c-roles").textContent = "구성: " + RO.map(r => ROLE[r] + " " + (cnt[r] || 0)).join(", ") + (ids.some(id => { const g = AG[eff[id]], k = g && DATA.agent_skills[g.en]; return k && k.util && k.util.smoke; }) ? "" : "  (연막 요원 없음)") + (eff && ids.some(id => AG[eff[id]] && AG[eff[id]].en === "Viper") ? "  (바이퍼는 감시자로 집계)" : "");
+  $("c-roles").textContent = RO.map(r => ROLE[r] + " " + (cnt[r] || 0)).join(" / ") + (ids.some(id => { const g = AG[eff[id]], k = g && DATA.agent_skills[g.en]; return k && k.util && k.util.smoke; }) ? "" : "  (연막 없음)");
   $("c-table").querySelectorAll("select[data-cpid]").forEach(el => el.onchange = () => { setPick(key, compView, el.dataset.cpid, el.value); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(key); });
 }
 /* ------------------------------------------------------------------ tactics (match tab): comps and site plan per team and map */
@@ -304,17 +333,15 @@ function mapInfo(m) {
   const top = Object.entries(M.picks).slice(0, 6).map(([g, x]) => { const a = AG.find(z => z.en === g); return (a ? a.ko : g) + " " + Math.round(x * 100) + "%"; }).join(", ");
   const lanes = M.lanes.map(l => (l.lane === "Mid" ? "미드" : l.lane + " 메인") + " (컨택 " + Math.round(l.contact * 100) + "%)").join(", ");
   const rot = Object.entries(M.sites).map(([x, v]) => x + " " + fx(v.rot, 1) + "초").join(", ");
-  return "<b>" + esc(m) + "</b>: 설치 지점 " + Object.keys(M.sites).length + "곳 (" + Object.keys(M.sites).join(", ") + ") / " + M.mech.map(esc).join(", ") +
-    "<br>공격로: " + lanes + (M.mid_to.length ? " / 미드에서 갈 수 있는 지점: " + M.mid_to.join(", ") : Object.keys(M.sites).length === 2 ? " / 미드 없음" : "") + " / 다른 지점 수비가 오는 시간: " + rot +
-    (M.games ? "<br>2025년 이후 VCT " + M.games + "맵, 공격 라운드 승률 " + pct(M.atk) + " / 많이 쓴 요원: " + top : "");
+  return "<b>" + esc(m) + "</b> 지점 " + Object.keys(M.sites).join("/") + (M.games ? " / 공격 승률 " + pct(M.atk) + " / 주요 요원 " + top : "") +
+    ' <span class="muted" title="' + esc("공격로: " + lanes + " / 회전 시간: " + rot + " / " + M.mech.join(", ")) + '">(상세)</span>';
 }
 function renderTac() {
   if (!DATA || !$("m-tac")) return;
   const mode = $("m-tac").value, keys = [$("m-a").value, $("m-b").value], view = tacView;
   const useComp = mode === "comp" || mode === "both", useSite = mode === "site" || mode === "both";
-  $("m-mapinfo").innerHTML = view === "*" ? "맵을 고르면 그 맵만의 설정을 하고, 맵 구조와 프로 경기에서 많이 쓴 요원을 함께 보여줍니다." : mapInfo(view);
-  $("m-tac-note").textContent = { auto: "두 팀 모두 숙련도 순 자동 조합, 공격 사이트는 고르게, 수비는 고르게 배치합니다.", comp: "아래 요원 조합으로 붙고, 사이트는 자동입니다.",
-    site: "조합은 자동이고, 아래 공격 방식, 사이트 비율, 수비 방식으로 붙습니다. 방식을 자동으로 두면 그 맵에서 상대가 앞 라운드에 보인 방식과 사이트를 보고 라운드마다 고릅니다.", both: "아래 요원 조합과 공격/수비 계획을 모두 씁니다. 방식을 자동으로 두면 상대가 앞 라운드에 보인 방식과 사이트를 보고 라운드마다 고릅니다." }[mode];
+  $("m-mapinfo").innerHTML = view === "*" ? "" : mapInfo(view);
+  $("m-tac-note").textContent = "";
   if (mode === "auto") { $("m-tac-body").innerHTML = ""; return; }
   const avg = view !== "*" ? DATA.map_profile.maps[view].util : null;
   $("m-tac-body").innerHTML = keys.map((key, side) => {
@@ -328,13 +355,13 @@ function renderTac() {
       }).join("") + "</tbody></table>";
       if (view !== "*") T.pl.forEach(p => p.ag = (T.compMap[view] || T.compBase)[p.id]);
       const u = compUtil(T);
-      h += '<div class="muted">조합 유틸: ' + UKEYS.map(k => TAGKO[k] + " " + fx(u[k] || 0, 1) + (avg ? " (프로 평균 " + fx(avg[k] || 0, 1) + ")" : "")).join(", ") + "</div>";
+      h += '<div class="muted small">' + UKEYS.map(k => TAGKO[k] + " " + fx(u[k] || 0, 1) + (avg ? "/" + fx(avg[k] || 0, 1) : "")).join("  ") + (avg ? " (조합/프로 평균)" : "") + "</div>";
     }
     if (useSite) {
       const all = (TACS.get(key) || {}), t = all[view] || {}, base = all["*"] || {}, ss = view === "*" ? [] : mapSites(view);
-      const apSel = '<select data-apk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(APKO, base.ap || "default") + ")</option>") + '<option value="auto"' + (t.ap === "auto" ? " selected" : "") + ">자동 (상대 수비와 맵에 맞춰 라운드마다)</option>" + Object.entries(APKO).map(([k, v]) => '<option value="' + k + '"' + (t.ap === k || (view === "*" && !t.ap && k === "default") ? " selected" : "") + ">" + v + "</option>").join("") + "</select>";
+      const apSel = '<select data-apk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(APKO, base.ap || "default") + ")</option>") + '<option value="auto"' + (t.ap === "auto" ? " selected" : "") + ">자동</option>" + Object.entries(APKO).map(([k, v]) => '<option value="' + k + '"' + (t.ap === k || (view === "*" && !t.ap && k === "default") ? " selected" : "") + ">" + v + "</option>").join("") + "</select>";
       const dcur = t.def ? "stack:" + t.def : t.dp || "";
-      const dpSel = '<select data-dpk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(DPKO, base.dp || "hold") + ")</option>") + '<option value="auto"' + (dcur === "auto" ? " selected" : "") + ">자동 (상대 공격에 맞춰, 스택 포함)</option>" +
+      const dpSel = '<select data-dpk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(DPKO, base.dp || "hold") + ")</option>") + '<option value="auto"' + (dcur === "auto" ? " selected" : "") + ">자동</option>" +
         Object.entries(DPKO).filter(([k]) => k !== "stack").map(([k, v]) => '<option value="' + k + '"' + (dcur === k || (view === "*" && !dcur && k === "hold") ? " selected" : "") + ">" + v + "</option>").join("") +
         ss.map(x => '<option value="stack:' + x + '"' + (dcur === "stack:" + x ? " selected" : "") + ">스택 (" + x + " 집중)</option>").join("") + "</select>";
       h += '<table class="data compact sitetab"><tbody><tr><td class="l">공격 방식</td><td class="l" colspan="3">' + apSel + "</td></tr>";
@@ -343,7 +370,7 @@ function renderTac() {
         h += '<tr><td class="l">공격 사이트 비율</td>' + ss.map(x => '<td>' + x + ' <input type="number" min="0" max="100" step="5" data-sk="' + esc(key) + '" data-site="' + x + '" value="' + (t.atk ? (t.atk[x] || 0) : share) + '"></td>').join("") + "</tr>";
       }
       h += '<tr><td class="l">수비 방식</td><td class="l" colspan="3">' + dpSel + "</td></tr></tbody></table>" +
-        (view === "*" ? '<div class="muted">공격 사이트 비율과 스택할 지점은 맵마다 설치 지점 수가 달라 맵을 골라서 정합니다.</div>' : "");
+        (view === "*" ? '<div class="muted small">사이트 비율은 맵을 골라서 정합니다.</div>' : "");
     }
     return h + "</div>";
   }).join("");
@@ -793,7 +820,8 @@ const ROLEFIX = new Map();
 const recMaps = (p, a) => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; if (!r) return 0; const x = r.find(z => z[0] === a); return x ? x[1] : 0; };
 const recTot = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r ? r.reduce((t, z) => t + z[1], 0) : 0; };
 const recTop = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r && r.length ? r[0][1] : 0; };
-const pickKey = (p, a) => { const t = recTot(p), m = recMaps(p, a); return (p.prof[a] || 0) + (t ? 25 * m / t : 0) + (m >= 3 ? 10 : 0); };
+let RECPRIO = {};   /* the recommended team's dragged priority lists: rank r adds 30 - 6r */
+const pickKey = (p, a) => { const t = recTot(p), m = recMaps(p, a), r = RECPRIO[p.id] ? RECPRIO[p.id].indexOf(a) : -1; return (p.prof[a] || 0) + (t ? 25 * m / t : 0) + (m >= 3 ? 10 : 0) + (r >= 0 ? 30 - 6 * r : 0); };
 const roleOk = (p, a) => { const r = ROLEFIX.get(p.id); return !r || (AG[a] && AG[a].role === r); };
 const profOrder = p => AG.map((_, i) => i).filter(a => roleOk(p, a)).sort((x, y) => pickKey(p, y) - pickKey(p, x));
 function famPool(p, k) { return profOrder(p).slice(0, k || 4); }
@@ -861,6 +889,7 @@ function playComp(X, Ys, map, comp, n, seed) {
 }
 async function recommend() {
   const tm = matchTeams(); if (!tm) return; const side = +$("m-rteam").value, X = tm[side], key = [$("m-a").value, $("m-b").value][side];
+  RECPRIO = (AGS.get(key) || {})._p || {};
   const oppL = $("m-ropp").value ? LEAGUES.find(l => l.id === $("m-ropp").value) : null, y = +$("m-year").value, mode = $("m-tac").value;
   /* region: every team of the league with at least 3 real players (fewer would be mostly stand-ins) */
   const nReal = k => rosterOf(k).filter(Boolean).length, skipped = oppL ? oppL.keys.filter(k => k !== key && nReal(k) < 3) : [];
@@ -922,18 +951,15 @@ async function recommend() {
     const btn_ = k !== "cur" && !o.same ? '<button class="small" data-rapply="' + i + ":" + k + '">이 조합 적용</button>' : "";
     return '<div class="rec-opt' + (k === "cur" ? " cur" : "") + '"><div class="rec-h">' + KT[k] + "</div>" + res_ + list + fit + btn_ + "</div>";
   };
-  const metaRef = map => { const m = META()[map]; return m ? '<span class="muted">정석: ' + m.slots.map(g => g.map(koOf).join("/")).join(", ") + " / 필수: " + koOf(m.must) + " / 기사 조합: " + m.comp.map(koOf).join(", ") + (m.why ? " (" + esc(m.why) + ")" : "") + "</span>" : ""; };
-  let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", 맵 승률은 고른 뒤 새 시드로 현재 조합과 같은 맵 " + nV + "판" + (Ys.length > 1 ? "(상대마다 " + Math.max(2, 2 * Math.round(nV / Ys.length / 2)) + "판)" : "") + "에서 다시 잰 값, 괄호는 현재 조합 대비 (라운드 승률 차이가 95% 범위 안이면 차이 미미)</span></div>" +
+  const metaRef = map => { const m = META()[map]; return m ? '<span class="muted" title="' + esc("정석: " + m.slots.map(g => g.map(koOf).join("/")).join(", ") + (m.why ? " (" + m.why + ")" : "")) + '">필수 ' + koOf(m.must) + " / 기사 조합 " + m.comp.map(koOf).join(", ") + "</span>" : ""; };
+  let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", 검증 " + nV + "판, 괄호는 현재 조합 대비</span></div>" +
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
-    "<p class='muted'>" + (oppL ? esc(oppL.name) + "의 " + Ys.length + "팀과 맵마다 같은 판수씩 붙여 합친 결과로 고릅니다(맵 승률에 마우스를 올리거나 누르면 상대별 승률). 선수가 5명보다 적은 팀은 빈 자리를 대체 선수로 채웁니다." + (skipped.length ? " 실제 선수가 3명 미만이라 뺀 팀: " + skipped.map(k => esc(teamName(k))).join(", ") + "." : "") + " " : "") +
-    "조합마다 포지션 구성(타격, 감시, 연막, 척후. 바이퍼는 감시)과 선수별 요원, 그 요원의 숙련도, 정석 일치도를 보여 줍니다. 포지션마다 1~2명이고 " + (shape ? "구성은 " + shape.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join(" / ")).join(", ") + " 중에서 골랐습니다. " : "2명인 포지션은 결과에 따라 정해집니다. ") +
-    "요원 순위는 숙련도에 최근 1년(" + DATA.recent_agents.from + "~" + DATA.recent_agents.to + " 대회) 사용 비중을 더해 정해, 최근에 쓴 요원이 먼저 후보에 들어갑니다(숙련도 + 25 x 사용 비중 + 3맵 이상이면 10). " +
-    (rw ? "순위를 정할 때 다섯 명 모두 최근 가장 많이 쓴 요원이면 라운드 승률 " + rw + "%p만큼 더 쳐 줍니다. " : "") +
-    (X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 지정: " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") + ". " : "") +
-    "밑줄 친 요원은 그 선수의 요원 순위 4위 밖의 요원입니다." + (famR.k > 4 ? " 이 구성은 상위 4개 요원만으로 만들 수 없어 익숙한 조합을 상위 " + famR.k + "개 요원까지 넓혀 찾았습니다." : "") +
-    " 정석 조합은 맵별 정석 요원 목록에서 자리마다 하나씩 고르고 다섯 번째는 기사 추천 조합, 필수 요원, 다른 정석 후보에서 고른 뒤, 숙련도 합이 높은 순서로 선수에게 나눠 준 조합들 중에서 스크림으로 골랐습니다. 정석 일치도: 정석 자리 수, 필수 요원(기사), 기사 추천 조합과 겹치는 요원 수." +
-    (mw ? " 순위를 정할 때 정석 일치도가 완전하면 라운드 승률 " + mw + "%p만큼 더 쳐 줍니다(표시한 승률은 스크림 결과 그대로)." : " 정석 반영은 꺼져 있어 순위는 스크림 결과만으로 정했습니다.") +
-    " 적용을 누르면 그 맵의 요원 조합 설정으로 저장되고, 시뮬레이션 옵션이 요원 조합 지정일 때 쓰입니다.</p></div>";
+    "<p class='muted small'>" + [
+      skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
+      shape ? "구성 " + shape.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join("/")).join(", ") : "",
+      X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 고정 " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") : "",
+      "밑줄: 요원 순위 " + famR.k + "위 밖",
+      "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
   $("m-out").innerHTML = h;
   $("m-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
     const [i, k] = b.dataset.rapply.split(":"), r = res[+i], c = r[k].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));

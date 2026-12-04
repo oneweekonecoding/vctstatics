@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204091431">
+<link rel="stylesheet" href="css/style.css?v=20261204092914">
 </head>
 <body>
 <header class="top">
@@ -57,15 +57,15 @@
         <div id="e-sum" class="muted" style="margin-top:8px"></div>
         <div id="e-msg" class="note" hidden></div>
         <div class="comp">
-          <div class="card-h"><h3>요원 조합</h3><span class="muted">팀마다 저장됩니다. 시즌 측정, 맞대결, 스크림에 그대로 쓰입니다.</span></div>
-          <div class="row wrap gap"><label>맵 <select id="c-map"></select></label><button id="c-reset" class="ghost small">이 맵 설정 지우기</button><span id="c-roles" class="muted"></span></div>
+          <div class="card-h"><h3>요원 조합</h3><span id="c-roles" class="muted"></span></div>
+          <div class="row wrap gap"><label>맵 <select id="c-map"></select></label><button id="c-reset" class="ghost small">이 맵 지우기</button></div>
           <div class="scroll"><table class="data compact" id="c-table"></table></div>
-          <p class="muted">설정하지 않은 선수는 숙련도가 높은 요원을 겹치지 않게 자동으로 고릅니다. 요원 숙련도가 60보다 낮으면 교전 실력이 떨어지고, 타격대는 첫 교전에 더 자주 나섭니다.</p>
+          <p class="muted small">지정하지 않은 선수는 우선순위 앞쪽부터 겹치지 않게 고릅니다.</p>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-h"><h2>선수 검색 후 추가</h2><span class="muted">다른 팀 선수를 추가하면 그 팀에서 빠집니다</span></div>
+        <div class="card-h"><h2>선수 검색 후 추가</h2></div>
         <div class="row wrap gap">
           <input id="s-q" class="grow" type="search" placeholder="닉네임, 팀, 국적 검색">
           <select id="s-tier"><option value="">전체 티어</option><option value="1">1부</option><option value="2">2부</option></select>
@@ -82,7 +82,7 @@
 <!-- ===================== 2. 시즌 측정 ===================== -->
 <section id="tab-season" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>시즌 측정</h2><span class="muted">로스터 편집 탭에서 바꾼 로스터가 그대로 반영됩니다</span></div>
+    <div class="card-h"><h2>시즌 측정</h2></div>
     <div class="row wrap gap settings">
       <label>리그 <select id="o-league"></select></label>
       <label>시즌
@@ -117,7 +117,6 @@
     <div class="card">
       <div class="card-h"><h3>리그 측정 결과</h3><span class="muted" id="sz-table-note"></span></div>
       <div class="scroll"><table class="data" id="sz-table"></table></div>
-      <div class="muted" style="margin-top:6px">행을 누르면 아래에 그 팀의 상세 결과가 나옵니다.</div>
     </div>
     <div class="card focus-h">
       <label>상세 볼 팀 <select id="sz-focus"></select></label>
@@ -138,7 +137,7 @@
       <div class="scroll"><table class="data" id="sz-box"></table></div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>선수별 레이팅 변화 예상</h3><span class="muted">생년월일이 확인된 선수만 나이 곡선 적용</span></div>
+      <div class="card-h"><h3>선수별 레이팅 변화 예상</h3></div>
       <div id="sz-proj" class="viz"></div>
     </div>
   </div>
@@ -147,7 +146,7 @@
 <!-- ===================== 3. 맞대결 ===================== -->
 <section id="tab-match" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>맞대결 / 스크림</h2><span class="muted">편집한 로스터 기준. 아래 옵션으로 요원 조합, 사이트 공격과 수비 배치를 정합니다</span></div>
+    <div class="card-h"><h2>맞대결 / 스크림</h2></div>
     <div class="row wrap gap settings">
       <label class="grow">팀 A <select id="m-a"></select></label>
       <label class="grow">팀 B <select id="m-b"></select></label>
@@ -161,15 +160,15 @@
     <div class="row wrap gap settings" id="m-maps"></div>
     <div class="tacbox">
       <div class="row wrap gap settings">
-        <label>시뮬레이션 옵션
+        <label>전술 적용
           <select id="m-tac">
-            <option value="auto">자동 (자동 조합, 사이트 고르게)</option>
-            <option value="comp">요원 조합 지정</option>
-            <option value="site">사이트 공격/수비 지정</option>
-            <option value="both" selected>요원 조합 + 사이트 모두 지정</option>
+            <option value="auto">모두 자동</option>
+            <option value="comp">조합만</option>
+            <option value="site">공수 계획만</option>
+            <option value="both" selected>조합 + 공수 계획</option>
           </select>
         </label>
-        <label>설정할 맵 <select id="m-tmap"></select></label>
+        <label>맵 <select id="m-tmap"></select></label>
         <span class="muted" id="m-tac-note"></span>
       </div>
       <div id="m-mapinfo" class="muted"></div>
@@ -178,31 +177,40 @@
     <div class="row gap">
       <button id="m-many" class="primary">1,000회 측정</button>
       <button id="m-one">경기 1회 예시 보기</button>
-      <button id="m-reset" class="reset" title="두 팀의 로스터, 요원 조합, 공격/수비 설정(모든 맵)과 세트 맵 선택, 결과를 처음 상태로 되돌립니다">설정 초기화</button>
+      <button id="m-reset" class="reset" title="두 팀의 로스터, 조합, 공수 계획과 결과를 처음 상태로">초기화</button>
       <span id="m-msg" class="muted"></span>
     </div>
-    <div class="row wrap gap settings" style="margin-top:14px;border-top:1px solid var(--grid);padding-top:12px">
-      <label>스크림 맵 <select id="m-smap"></select></label>
-      <label>맵마다 <select id="m-sn"><option value="20">20판</option><option value="100" selected>100판</option><option value="300">300판</option></select></label>
-      <button id="m-scrim" class="primary">스크림 돌리기</button>
-      <span class="muted">맵마다 공수를 번갈아 시작하고, 위 시뮬레이션 옵션에 따라 각 팀이 그 맵에 정한 요원 조합과 사이트 계획으로 붙습니다.</span>
+    <div class="subsec">
+      <h3>스크림</h3>
+      <div class="row wrap gap settings">
+        <label>맵 <select id="m-smap"></select></label>
+        <label>맵마다 <select id="m-sn"><option value="20">20판</option><option value="100" selected>100판</option><option value="300">300판</option></select></label>
+        <button id="m-scrim" class="primary">스크림 돌리기</button>
+      </div>
     </div>
-    <div class="row wrap gap settings" style="margin-top:10px">
-      <label>조합 추천 대상 <select id="m-rteam"><option value="0">팀 A</option><option value="1">팀 B</option></select></label>
-      <label>붙어 볼 상대 <select id="m-ropp"></select></label>
-      <label>정석 반영 <select id="m-rmeta"><option value="0">끔 (스크림 결과만)</option><option value="1" selected>보통 (완전 일치 +0.5%p)</option><option value="2">강하게 (완전 일치 +1.5%p)</option></select></label>
-      <label>최근 사용 반영 <select id="m-rrecent"><option value="0">끔</option><option value="1" selected>보통 (+0.5%p)</option><option value="2">강하게 (+1.5%p)</option></select></label>
-      <div class="shapebox" id="m-rroles"></div>
-      <div class="shapebox"><span class="lbl">포지션 구성 (여러 개 선택, 모두 켜면 자동)</span><div id="m-rshape" class="chips">
-        <label class="chip"><input type="checkbox" value="duelist" checked> 2타격 / 1감시 / 1연막 / 1척후</label>
-        <label class="chip"><input type="checkbox" value="sentinel" checked> 1타격 / 2감시 / 1연막 / 1척후</label>
-        <label class="chip"><input type="checkbox" value="controller" checked> 1타격 / 1감시 / 2연막 / 1척후</label>
-        <label class="chip"><input type="checkbox" value="initiator" checked> 1타격 / 1감시 / 1연막 / 2척후</label>
-      </div></div>
-      <label>새 조합의 낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
-      <label>탐색량 <select id="m-rq"><option value="0">빠르게 (검증 600판)</option><option value="1" selected>보통 (검증 1,200판)</option><option value="2">정밀 (검증 2,500판)</option></select></label>
-      <button id="m-rec" class="primary">맵별 조합 추천</button>
-      <span class="muted">요원 조합 후보를 엔진의 조합 점수로 거른 뒤 스크림 맵(위에서 고른 맵)마다 상대 팀과 붙여 보고, 숙련도 높은 요원만 쓰는 익숙한 최적 조합, 숙련도 낮은 요원을 섞은 새로운 최적 조합, 맵별 정석 요원으로 짠 정석 최적 조합을 추천합니다. 상대를 권역 전체로 고르면 그 권역 모든 팀과 붙은 결과로 고릅니다.</span>
+    <div class="subsec">
+      <h3>조합 추천</h3>
+      <div class="row wrap gap settings">
+        <label>대상 <select id="m-rteam"><option value="0">팀 A</option><option value="1">팀 B</option></select></label>
+        <label>상대 <select id="m-ropp"></select></label>
+        <button id="m-rec" class="primary">맵별 조합 추천</button>
+      </div>
+      <details class="more">
+        <summary>세부 설정</summary>
+        <div class="row wrap gap settings">
+          <label>정석 반영 <select id="m-rmeta"><option value="0">끔</option><option value="1" selected>보통</option><option value="2">강하게</option></select></label>
+          <label>최근 사용 반영 <select id="m-rrecent"><option value="0">끔</option><option value="1" selected>보통</option><option value="2">강하게</option></select></label>
+          <label>낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
+          <label>탐색량 <select id="m-rq"><option value="0">빠르게</option><option value="1" selected>보통</option><option value="2">정밀</option></select></label>
+        </div>
+        <div class="shapebox"><span class="lbl">포지션 구성 (타/감/연/척)</span><div id="m-rshape" class="chips">
+          <label class="chip"><input type="checkbox" value="duelist" checked> 2/1/1/1</label>
+          <label class="chip"><input type="checkbox" value="sentinel" checked> 1/2/1/1</label>
+          <label class="chip"><input type="checkbox" value="controller" checked> 1/1/2/1</label>
+          <label class="chip"><input type="checkbox" value="initiator" checked> 1/1/1/2</label>
+        </div></div>
+        <div class="shapebox" id="m-rroles"></div>
+      </details>
     </div>
   </div>
   <div id="m-out"></div>
@@ -324,8 +332,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204091431";</script>
-<script src="engine/sim_core.js?v=20261204091431"></script>
-<script src="js/app.js?v=20261204091431"></script>
+<script>window.VCT_VER = "20261204092914";</script>
+<script src="engine/sim_core.js?v=20261204092914"></script>
+<script src="js/app.js?v=20261204092914"></script>
 </body>
 </html>

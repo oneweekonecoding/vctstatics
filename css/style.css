@@ -272,3 +272,28 @@ label.chip:has(input:checked) { border-color: var(--accent); }
 @media (max-width: 640px) { label.chip { flex: 1 1 100%; min-height: 36px; } }
 label.rolepick { flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-primary); min-width: 150px; }
 @media (max-width: 640px) { label.rolepick { flex: 1 1 100%; } }
+/* drag-sortable agent priority (roster tab comp table) */
+.plist { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.pchip { font-size: 12px; padding: 2px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none; white-space: nowrap; }
+.pchip:first-child { border-color: var(--text-secondary); }
+.pchip.on { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+.pchip.drag { opacity: .6; cursor: grabbing; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+td.nowrap { white-space: nowrap; }
+.muted.small, p.small { font-size: 11px; }
+/* match tab sections */
+.subsec { margin-top: 14px; border-top: 1px solid var(--grid); padding-top: 10px; }
+.subsec h3 { margin: 0 0 8px; font-size: 14px; }
+details.more { margin-top: 8px; }
+details.more > summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); }
+details.more[open] > summary { margin-bottom: 8px; }
+details.more .shapebox { margin-top: 8px; }
+#m-mapinfo:empty, #m-tac-note:empty { display: none; }
+@media (max-width: 640px) { .pchip { padding: 5px 10px; font-size: 13px; } }
+@media (max-width: 640px) {
+  #c-table thead { display: none; }
+  #c-table tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--grid); }
+  #c-table td { display: block; border: 0; padding: 0; position: static; background: none; }
+  #c-table td:nth-child(2), #c-table td:nth-child(4) { grid-column: 1 / -1; }
+  #c-table td:nth-child(2) select { width: 100%; max-width: none; }
+  #c-table td:nth-child(3) { grid-row: 1; grid-column: 2; text-align: right; }
+}
