@@ -1,0 +1,804 @@
+{
+ "season": 2027,
+ "source": "expected rosters provided by the user; teams from vlr.gg kickoff event pages",
+ "leagues": [
+  {
+   "id": "PA",
+   "name": "VCT 2027 Pacific Kickoff",
+   "vlr": 3181,
+   "teams": [
+    {
+     "key": "t1",
+     "name": "T1",
+     "country": "KR",
+     "roster": [
+      "BuZz",
+      "TenZ",
+      "iZu",
+      "crashies",
+      "stax"
+     ],
+     "subs": [],
+     "hc": "Sacy",
+     "ac": "sungmin",
+     "tbd": false
+    },
+    {
+     "key": "gen",
+     "name": "Gen.G",
+     "country": "KR",
+     "roster": [
+      "Dambi",
+      "T2:Ray",
+      "t3xture",
+      "Karon",
+      "MaKo"
+     ],
+     "subs": [],
+     "hc": "solo",
+     "ac": "HSK",
+     "tbd": false
+    },
+    {
+     "key": "prx",
+     "name": "Paper Rex",
+     "country": "SG",
+     "roster": [
+      "primmie",
+      "something",
+      "PatMen",
+      "invy",
+      "f0rsakeN"
+     ],
+     "subs": [],
+     "hc": "alecks",
+     "ac": "Panda",
+     "tbd": false
+    },
+    {
+     "key": "fs",
+     "name": "FULL SENSE",
+     "country": "TH",
+     "roster": [
+      "JitBoyS",
+      "C24:Leviathan@FS",
+      "seph1roth",
+      "Kr1stal",
+      null
+     ],
+     "subs": [],
+     "hc": "Crws",
+     "ac": "THEE",
+     "tbd": false
+    },
+    {
+     "key": "rrq",
+     "name": "Rex Regum Qeon",
+     "country": "ID",
+     "roster": [
+      "Jemkin",
+      "Monyet",
+      "xffero",
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "Faded",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "crazyr",
+     "name": "Crazy Raccoon",
+     "country": "JP",
+     "roster": [
+      "Meiy",
+      "T2:Aace",
+      "T2:CLZ",
+      "Akame",
+      "SugarZ3ro"
+     ],
+     "subs": [],
+     "hc": "Vorz",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "zeta",
+     "name": "ZETA DIVISION",
+     "country": "JP",
+     "roster": [
+      "Absol",
+      "T2:KEN",
+      "SyouTa",
+      "eKo",
+      "yatsuka"
+     ],
+     "subs": [],
+     "hc": "XQQ",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "gamesp",
+     "name": "GAM Esports",
+     "country": "VN",
+     "roster": [
+      "crazyguy",
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "tbd-pa-1",
+     "name": "TBD 1",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-pa-2",
+     "name": "TBD 2",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-pa-3",
+     "name": "TBD 3",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-pa-4",
+     "name": "TBD 4",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    }
+   ]
+  },
+  {
+   "id": "AM",
+   "name": "VCT 2027 Americas Kickoff",
+   "vlr": 3178,
+   "teams": [
+    {
+     "key": "100t",
+     "name": "100 Thieves",
+     "country": "US",
+     "roster": [
+      "Timotino",
+      "Asuna",
+      "Cryocells",
+      "vora",
+      "bang"
+     ],
+     "subs": [],
+     "hc": "Nbs",
+     "ac": "d00mbr0s",
+     "tbd": false
+    },
+    {
+     "key": "g2",
+     "name": "G2 Esports",
+     "country": "US",
+     "roster": [
+      "Sato",
+      "HYUNMIN",
+      "leaf",
+      "trent",
+      "kiNgg"
+     ],
+     "subs": [],
+     "hc": "JoshRT",
+     "ac": "shhhack, Robert_Yip",
+     "tbd": false
+    },
+    {
+     "key": "kru",
+     "name": "KRÜ Visa",
+     "country": "CL",
+     "roster": [
+      "T2:raised",
+      "Darker",
+      "C26:david@BST",
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "ZONYK",
+     "ac": "arthur",
+     "tbd": false
+    },
+    {
+     "key": "lev",
+     "name": "LEVIATÁN",
+     "country": "AR",
+     "roster": [
+      "spike",
+      "Neon",
+      "lukxo",
+      "blowz",
+      "erde"
+     ],
+     "subs": [],
+     "hc": "Onur",
+     "ac": "Jhein",
+     "tbd": false
+    },
+    {
+     "key": "loud",
+     "name": "LOUD",
+     "country": "BR",
+     "roster": [
+      "tkzin",
+      "basic",
+      "artzin",
+      "DaviH",
+      "cortezia"
+     ],
+     "subs": [],
+     "hc": "Romanilly",
+     "ac": "Bati",
+     "tbd": false
+    },
+    {
+     "key": "mibr",
+     "name": "MIBR",
+     "country": "BR",
+     "roster": [
+      "dgzin",
+      "T2:turkish",
+      "T2:Kring",
+      "Less",
+      null
+     ],
+     "subs": [],
+     "hc": "fRoD",
+     "ac": "Happy",
+     "tbd": false
+    },
+    {
+     "key": "nrg",
+     "name": "NRG",
+     "country": "US",
+     "roster": [
+      "mada",
+      "zekken",
+      "skuba",
+      "eeiu",
+      "Ethan"
+     ],
+     "subs": [],
+     "hc": "bonkar",
+     "ac": "mitch",
+     "tbd": false
+    },
+    {
+     "key": "sen",
+     "name": "Sentinels",
+     "country": "US",
+     "roster": [
+      "OXY",
+      "S1:canezerra@AM",
+      "johnqt",
+      "brawk",
+      "keiko"
+     ],
+     "subs": [
+      "Zellsis"
+     ],
+     "hc": "Ewok",
+     "ac": "GUNTER",
+     "tbd": false
+    },
+    {
+     "key": "tbd-am-1",
+     "name": "TBD 1",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-am-2",
+     "name": "TBD 2",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-am-3",
+     "name": "TBD 3",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-am-4",
+     "name": "TBD 4",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    }
+   ]
+  },
+  {
+   "id": "EM",
+   "name": "VCT 2027 EMEA Kickoff",
+   "vlr": 3176,
+   "teams": [
+    {
+     "key": "fut",
+     "name": "FUT Esports",
+     "country": "TR",
+     "roster": [
+      "aspas",
+      "Wo0t",
+      "yetujey",
+      "C26:hezacoil@REBO",
+      "batujnax"
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "Bambino",
+     "tbd": false
+    },
+    {
+     "key": "bbl",
+     "name": "BBL Esports",
+     "country": "TR",
+     "roster": [
+      "Lar0k",
+      "ComeBack",
+      "T2:oroni",
+      "Loita",
+      null
+     ],
+     "subs": [],
+     "hc": "KEY",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "fnc",
+     "name": "FNATIC",
+     "country": "UK",
+     "roster": [
+      "kaajak",
+      "marteen",
+      "Minny",
+      "Cloud",
+      "valyn"
+     ],
+     "subs": [],
+     "hc": "ANGE1",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "m8",
+     "name": "Gentle Mates",
+     "country": "FR",
+     "roster": [
+      "C26:kozzy@EP",
+      "Alfajer",
+      "MAGNUM",
+      "Ruxic",
+      "Boaster"
+     ],
+     "subs": [],
+     "hc": "kaplan",
+     "ac": "Desmo",
+     "tbd": false
+    },
+    {
+     "key": "vit",
+     "name": "Team Vitality",
+     "country": "FR",
+     "roster": [
+      "jawgemo",
+      "Jamppi",
+      "Chronicle",
+      "Sayonara",
+      "PROFEK"
+     ],
+     "subs": [],
+     "hc": "Scuttt",
+     "ac": "slk, Szed",
+     "tbd": false
+    },
+    {
+     "key": "kc",
+     "name": "Karmine Corp",
+     "country": "FR",
+     "roster": [
+      "LewN",
+      "N4RRATE",
+      "SUYGETSU",
+      "Avez",
+      "dos9"
+     ],
+     "subs": [],
+     "hc": "ZE1SH",
+     "ac": "simoz",
+     "tbd": false
+    },
+    {
+     "key": "th",
+     "name": "Team Heretics",
+     "country": "ES",
+     "roster": [
+      "C26:Jamelinho213@SGE",
+      "benjyfishy",
+      "hiro",
+      "RieNs",
+      "chloric"
+     ],
+     "subs": [],
+     "hc": "neilzinho",
+     "ac": "weber",
+     "tbd": false
+    },
+    {
+     "key": "tl",
+     "name": "Team Liquid",
+     "country": "NL",
+     "roster": [
+      "T2:Kachoww",
+      "GSR",
+      "nAts",
+      "kamo",
+      null
+     ],
+     "subs": [],
+     "hc": "LohaN",
+     "ac": "yaotziN, 7Teen",
+     "tbd": false
+    },
+    {
+     "key": "tbd-em-1",
+     "name": "TBD 1",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-em-2",
+     "name": "TBD 2",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-em-3",
+     "name": "TBD 3",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-em-4",
+     "name": "TBD 4",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    }
+   ]
+  },
+  {
+   "id": "CN",
+   "name": "VCT 2027 China Kickoff",
+   "vlr": 3182,
+   "teams": [
+    {
+     "key": "ag",
+     "name": "All Gamers",
+     "country": "",
+     "roster": [
+      "f4ngeer",
+      "Jinggg",
+      "Spring",
+      "Shr1mp",
+      "K1ra"
+     ],
+     "subs": [],
+     "hc": "Fayde",
+     "ac": "Septem7",
+     "tbd": false
+    },
+    {
+     "key": "blg",
+     "name": "Bilibili Gaming",
+     "country": "",
+     "roster": [
+      "whzy",
+      "Knight",
+      "T2:alvinboy",
+      "nephh",
+      "Smoggy"
+     ],
+     "subs": [],
+     "hc": "Itopata",
+     "ac": "Jexen",
+     "tbd": false
+    },
+    {
+     "key": "edg",
+     "name": "EDward Gaming",
+     "country": "",
+     "roster": [
+      "stew",
+      "Jieni7",
+      "Rossy",
+      "iamgrq",
+      null
+     ],
+     "subs": [],
+     "hc": "Autumn",
+     "ac": "signed",
+     "tbd": false
+    },
+    {
+     "key": "jdg",
+     "name": "JD Gaming",
+     "country": "",
+     "roster": [
+      "zhe",
+      "glacier",
+      "Yuicaw",
+      "BerLIN",
+      "jkuro"
+     ],
+     "subs": [],
+     "hc": "bail",
+     "ac": "Desire",
+     "tbd": false
+    },
+    {
+     "key": "te",
+     "name": "Trace Esports",
+     "country": "",
+     "roster": [
+      "Kai",
+      "Nicc",
+      "CHICHOO",
+      "nobody",
+      "deLb"
+     ],
+     "subs": [],
+     "hc": "AfteR",
+     "ac": "Viva",
+     "tbd": false
+    },
+    {
+     "key": "tyl",
+     "name": "TYLOO",
+     "country": "",
+     "roster": [
+      "splash",
+      "slowly",
+      "C26:satellite@SRB",
+      "SiuFatBB",
+      null
+     ],
+     "subs": [],
+     "hc": "pipsoN",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "wbg",
+     "name": "Weibo Gaming",
+     "country": "",
+     "roster": [
+      "C26:Satoshi@WBG",
+      "BABYBAY",
+      "Erv",
+      "Yoyo",
+      "Lysoar"
+     ],
+     "subs": [],
+     "hc": "Milan",
+     "ac": "Stardust",
+     "tbd": false
+    },
+    {
+     "key": "xlg",
+     "name": "Xi Lai Gaming",
+     "country": "",
+     "roster": [
+      "ZmjjKK",
+      "Zeus",
+      "d4v41",
+      "WsLeo",
+      "happywei"
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "Muggle",
+     "tbd": false
+    },
+    {
+     "key": "drg",
+     "name": "Dragon Ranger Gaming",
+     "country": "",
+     "roster": [
+      "SpiritZ1",
+      "Life",
+      "AAAAY",
+      "lucas",
+      "Flex1n"
+     ],
+     "subs": [],
+     "hc": "NaThanD",
+     "ac": "LT",
+     "tbd": false
+    },
+    {
+     "key": "nova",
+     "name": "Nova Esports",
+     "country": "",
+     "roster": [
+      "swagzor",
+      "cb",
+      "GuanG",
+      "Ezeir",
+      null
+     ],
+     "subs": [],
+     "hc": "24K",
+     "ac": "",
+     "tbd": false
+    },
+    {
+     "key": "tbd-cn-1",
+     "name": "TBD 1",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    },
+    {
+     "key": "tbd-cn-2",
+     "name": "TBD 2",
+     "country": "",
+     "roster": [
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "subs": [],
+     "hc": "",
+     "ac": "",
+     "tbd": true
+    }
+   ]
+  }
+ ]
+}

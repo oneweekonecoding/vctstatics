@@ -25,7 +25,7 @@ function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charC
 
 function createSim(data, cfg) {
   cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
-    dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13 }, cfg || {});
+    dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13, mapScale: 77 }, cfg || {});
   /* measure: true switches four rules to read players' real records directly (first duel from real FK/FD, HS% from real HS%,
      assists from real APR, and saves when a side is down 2+). Set by the web app; off keeps the original game behaviour. */
   /* measurement mode: dayForm false (no game "off day" upsets), streakBonus 0 (no momentum), useCoach false (no coach bonus) */
@@ -48,7 +48,7 @@ function createSim(data, cfg) {
     const p = typeof id === "object" ? id : P.get(id); if (!p) throw new Error("unknown player " + id);
     const A = p.A || { aim: 50, fire: 50, entry: 50, util: 50, cons: 50, exp: 50 };
     const s = Object.assign({}, PRIOR, p.s || {});
-    return Object.assign({ id: p.id, name: p.name, role: p.role, ovr: p.ovr, A, s, prof: p.prof || [], topag: p.topag || [] }, over || {});
+    return Object.assign({ id: p.id, name: p.name, role: p.role, ovr: p.ovr, A, s, prof: p.prof || [], topag: p.topag || [], mapf: p.mapf || null }, over || {});
   }
   /* mpPow: the duel strength used by the 1v1 engine */
   const pow = p => 0.45 * p.ovr + 0.2 * p.A.aim + 0.12 * p.A.fire + 0.08 * p.A.entry + 0.07 * p.A.util + 0.08 * p.A.cons;
@@ -96,6 +96,10 @@ function createSim(data, cfg) {
     const T = [A, B], box = [A.pl.map(newLine), B.pl.map(newLine)];
     const form = opts.form || (cfg.dayForm ? dayForm(A, B) : [0, 0]);
     const mapMod = [0, 1].map(i => ((T[i].mapProf[opts.map] != null ? T[i].mapProf[opts.map] : 55) - 55) / 12);
+    /* per-map form from real per-map records: rating delta on this map x duel power per rating point (measure mode) */
+    const mapPow = [A, B].map(t => t.pl.map(p => cfg.measure && p.mapf && p.mapf[opts.map] ? p.mapf[opts.map] * cfg.mapScale : 0));
+    /* defender bonus: per map from real side round win rates when given (cfg.defBonusMap), else one value */
+    const defB = cfg.defBonusMap && cfg.defBonusMap[opts.map] != null ? cfg.defBonusMap[opts.map] : cfg.defBonus;
     const score = [0, 0], cash = [800, 800], lossN = [0, 0], streak = [0, 0], rounds = [];
     let rn = 0;
     while (true) {
@@ -105,7 +109,7 @@ function createSim(data, cfg) {
       const buy = [0, 1].map(t => (rn === 0 || rn === 12) ? "pistol" : rn >= 24 ? "full" : cash[t] >= 3400 ? "full" : cash[t] >= 2000 ? "half" : "eco");
       [0, 1].forEach(t => { cash[t] = Math.max(0, cash[t] - (buy[t] === "pistol" ? 800 : buy[t] === "full" ? Math.min(cash[t], 3900) : buy[t] === "half" ? Math.round(cash[t] * 0.8) : Math.min(cash[t], 400))); });
       const bm = t => buy[t] === "eco" ? -10 : buy[t] === "half" ? -3.5 : 0;
-      const mod = [0, 1].map(t => bm(t) + form[t] + mapMod[t] + Math.min(1, streak[t] * cfg.streakBonus) + (t === def ? cfg.defBonus : 0) + (opts.mod ? opts.mod[t] || 0 : 0));
+      const mod = [0, 1].map(t => bm(t) + form[t] + mapMod[t] + Math.min(1, streak[t] * cfg.streakBonus) + (t === def ? defB : 0) + (opts.mod ? opts.mod[t] || 0 : 0));
       const alive = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], rk = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], ra = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], kastF = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
       const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
       const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
@@ -130,7 +134,7 @@ function createSim(data, cfg) {
         const entry = first ? (pa.A.entry - 50) * 0.05 + (pa.agRole === "duelist" ? 1.5 : 0) : 0;
         const x = cfg.measure && first
           ? Math.log(Math.max(0.3, pa.s.fkfd) / Math.max(0.3, pd.s.fkfd)) + (mod[atk] - mod[def] + (R() - 0.5) * 6) / cfg.duelScale   /* first duel: real FK/FD odds */
-          : (pow(pa) - pow(pd) + pa.agMod - pd.agMod + mod[atk] - mod[def] + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
+          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
         const aWin = R() < 1 / (1 + Math.exp(-x)), kt = aWin ? atk : def, vt = 1 - kt, ki = aWin ? ia : id, vi = aWin ? id : ia;
         const enemiesAlive = alive[vt].length;
         alive[vt] = alive[vt].filter(i => i !== vi);

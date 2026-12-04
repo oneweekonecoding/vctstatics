@@ -9,59 +9,71 @@ const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
 const fx = (x, d = 1) => (x == null || isNaN(x)) ? "-" : Number(x).toFixed(d);
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
-const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v1";
+const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 80, measure: true, dayForm: false, streakBonus: 0, useCoach: false, year: BASE_YEAR };
+const ENGINE_CFG = { duelScale: 85, measure: true, dayForm: false, streakBonus: 0, useCoach: false, year: BASE_YEAR };
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
 
 let DATA = null, sim = null, P = null, AG = [], LEAGUES = [], TEAM_LEAGUE = new Map(), RAW = null, CAL = null;
-let EDITS = new Map(), HOLDER = new Map(), curKey = null, LAST = null;
+let EDITS = new Map(), NAMES = new Map(), HOLDER = new Map(), TEAMDEF = new Map(), curKey = null, LAST = null;
 
 function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function seedVal() { const v = $("g-seed").value; return v === "" ? Math.floor(Math.random() * 1e9) : Number(v); }
 
 /* ------------------------------------------------------------------ load */
 async function load() {
-  const files = ["players", "teams", "t2teams", "agents", "maps", "birthdates", "calibration"];
+  const files = ["players", "league2027", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta"];
   const got = await Promise.all(files.map(f => fetch("data/" + f + ".json").then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
   DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
-  sim = VCTSim.createSim(DATA, Object.assign({ seed: 1 }, ENGINE_CFG));
+  sim = VCTSim.createSim(Object.assign({}, DATA, { teams: [], t2teams: [] }), Object.assign({ seed: 1, defBonusMap: DATA.mapmeta.defBonus }, ENGINE_CFG));
   P = sim.players; AG = DATA.agents;
   buildLeagues(); loadEdits(); rebuildHolder();
   initUI();
   $("loading").hidden = true; $("app").hidden = false;
 }
+/* VCT: 2027 Kickoff (12 teams each, TBD slots editable). Challengers: 2026 rosters minus players already on a 2027 VCT roster */
 function buildLeagues() {
-  ["AM", "EM", "PA", "CN"].forEach(r => LEAGUES.push({ id: "VCT:" + r, name: "VCT " + REGION[r], keys: DATA.teams.filter(t => t.region === r).map(t => t.key) }));
-  [...new Set(DATA.t2teams.map(t => t.lg))].forEach(l => LEAGUES.push({ id: "T2:" + l, name: l, keys: DATA.t2teams.filter(t => t.lg === l).map(t => "t2:" + t.n) }));
+  const taken = new Set();
+  DATA.league2027.leagues.forEach(L => {
+    LEAGUES.push({ id: "VCT:" + L.id, name: L.name, keys: L.teams.map(t => t.key), vct: true });
+    L.teams.forEach(t => { TEAMDEF.set(t.key, Object.assign({ region: L.id, tier: 1 }, t)); t.roster.concat(t.subs || []).forEach(id => id && taken.add(id)); });
+  });
+  [...new Set(DATA.t2teams.map(t => t.lg))].forEach(l => {
+    const ts = DATA.t2teams.filter(t => t.lg === l);
+    ts.forEach(t => { const r = t.ros.filter(id => P.has(id) && !taken.has(id)); TEAMDEF.set("t2:" + t.n, { key: "t2:" + t.n, name: t.n, region: t.r, tier: 2, roster: [0, 1, 2, 3, 4].map(i => r[i] || null), subs: [], tbd: false }); });
+    LEAGUES.push({ id: "T2:" + l, name: l + " (2026 로스터)", keys: ts.map(t => "t2:" + t.n) });
+  });
   LEAGUES.forEach(L => L.keys.forEach(k => TEAM_LEAGUE.set(k, L)));
 }
 const ALL_KEYS = () => LEAGUES.flatMap(L => L.keys);
 
 /* ------------------------------------------------------------------ rosters (editable) */
-const baseRoster = key => { const r = sim.teams.get(key).roster; return [0, 1, 2, 3, 4].map(i => r[i] || null); };
+const baseRoster = key => TEAMDEF.get(key).roster.slice();
 const rosterOf = key => EDITS.has(key) ? EDITS.get(key).slice() : baseRoster(key);
-const isEdited = key => EDITS.has(key);
+const nEdited = () => new Set([...EDITS.keys(), ...NAMES.keys()]).size;
+const isEdited = key => EDITS.has(key) || NAMES.has(key);
 function setRoster(key, arr) {
   const base = baseRoster(key);
   if (arr.every((v, i) => v === base[i])) EDITS.delete(key); else EDITS.set(key, arr.slice());
   saveEdits(); rebuildHolder();
 }
 function rebuildHolder() { HOLDER = new Map(); ALL_KEYS().forEach(k => rosterOf(k).forEach(id => { if (id) HOLDER.set(id, k); })); }
-function saveEdits() { try { localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(EDITS))); } catch (e) { /* private mode */ } }
+const editObj = () => ({ r: Object.fromEntries(EDITS), n: Object.fromEntries(NAMES) });
+function saveEdits() { try { localStorage.setItem(STORE, JSON.stringify(editObj())); } catch (e) { /* private mode */ } }
 function applyEditObj(o) {
-  EDITS = new Map();
-  Object.entries(o || {}).forEach(([k, arr]) => { if (sim.teams.has(k) && Array.isArray(arr)) EDITS.set(k, [0, 1, 2, 3, 4].map(i => arr[i] && P.has(arr[i]) ? arr[i] : null)); });
+  EDITS = new Map(); NAMES = new Map(); o = o || {};
+  Object.entries(o.r || {}).forEach(([k, arr]) => { if (TEAMDEF.has(k) && Array.isArray(arr)) EDITS.set(k, [0, 1, 2, 3, 4].map(i => arr[i] && P.has(arr[i]) ? arr[i] : null)); });
+  Object.entries(o.n || {}).forEach(([k, v]) => { if (TEAMDEF.has(k) && TEAMDEF.get(k).tbd && typeof v === "string" && v.trim()) NAMES.set(k, v.trim().slice(0, 30)); });
 }
 function loadEdits() {
   const h = location.hash.match(/[#&]e=([^&]*)/);
   if (h) { try { applyEditObj(JSON.parse(decodeURIComponent(h[1]))); saveEdits(); return; } catch (e) { /* bad link */ } }
   try { applyEditObj(JSON.parse(localStorage.getItem(STORE) || "{}")); } catch (e) { EDITS = new Map(); }
 }
-const teamName = key => sim.teams.get(key).name;
+const teamName = key => NAMES.get(key) || TEAMDEF.get(key).name;
 const curTeamOf = id => HOLDER.get(id) || null;
 
 /* ------------------------------------------------------------------ players, projection */
@@ -73,9 +85,18 @@ function shiftA(A, d) { return Object.fromEntries(Object.entries(A || {}).map(([
 function buildTeam(key, years) {
   const ids = rosterOf(key).filter(Boolean), over = {};
   ids.forEach(id => { const p = P.get(id), d = projOvr(p, years) - p.ovr; if (d) over[id] = { ovr: Math.round(p.ovr + d), A: shiftA(p.A, d) }; });
-  return sim.team(ids, { name: teamName(key), key, over });
+  return sim.team(ids, { name: teamName(key), key, over, mapProf: mapProfOf(key, ids) });
 }
-const realR = p => p && p.s && !p.est ? p.s.r : null;
+/* team map strength from the team's real map records (tools/build_mapmeta.py), already shrunk by its measured reliability,
+   then scaled by the share of the current roster that played those games. The engine reads mapProf as 55 + 12 x power. */
+function continuity(key, ids) { const m = DATA.mapmeta.teams[key]; if (!m) return 0; const base = new Set(m.roster2026); return ids.filter(id => base.has(id)).length / 5; }
+function mapProfOf(key, ids) {
+  const m = DATA.mapmeta.teams[key], c = continuity(key, ids); if (!m || !c) return {};
+  return Object.fromEntries(Object.entries(m.map).map(([k, v]) => [k, 55 + 12 * v * c]));
+}
+/* SR: stats as recorded (weighted average). p.s holds the team-adjusted values the engine uses (tools/build_players.py) */
+const SR = p => p && p.s && !p.est ? (p.s_raw || p.s) : null;
+const realR = p => SR(p) ? SR(p).r : null;
 function teamSummary(key) {
   const ps = rosterOf(key).filter(Boolean).map(id => P.get(id));
   const ovr = avg(ps.map(p => p.ovr).concat(new Array(5 - ps.length).fill(68)));
@@ -96,8 +117,8 @@ function initUI() {
   ["t-q", "t-league", "t-edited"].forEach(id => $(id).addEventListener("input", renderTeamList));
   ["s-q", "s-tier", "s-region", "s-role", "s-status"].forEach(id => $(id).addEventListener("input", renderSearch));
   ["db-q", "db-tier", "db-region", "db-role", "db-status", "db-real"].forEach(id => $(id).addEventListener("input", renderDB));
-  $("e-reset").onclick = () => { if (!curKey) return; setRoster(curKey, baseRoster(curKey)); note(teamName(curKey) + " 로스터를 원래대로 되돌렸습니다."); refreshRoster(); };
-  $("t-resetall").onclick = () => { if (!EDITS.size || !confirm("수정한 " + EDITS.size + "개 팀의 로스터를 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); saveEdits(); rebuildHolder(); refreshRoster(); };
+  $("e-reset").onclick = () => { if (!curKey) return; NAMES.delete(curKey); setRoster(curKey, baseRoster(curKey)); note(teamName(curKey) + " 로스터를 원래대로 되돌렸습니다."); refreshRoster(); };
+  $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터를 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); saveEdits(); rebuildHolder(); refreshRoster(); };
   $("t-share").onclick = shareLink;
   $("run-season").onclick = runSeason;
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
@@ -112,7 +133,7 @@ function initUI() {
     const pn = e.target.closest("[data-pid]"); if (pn) { openPlayer(pn.dataset.pid); return; }
   });
   initTips(); renderCal();
-  selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx");
+  selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
   fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
   renderMapPickers(); renderDB();
 }
@@ -131,12 +152,12 @@ function refreshRoster() { renderTeamList(); renderEditor(); renderSearch(); }
 function note(msg) { const m = $("e-msg"); m.textContent = msg; m.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { m.hidden = true; }, 5000); }
 
 /* ------------------------------------------------------------------ roster tab */
-function selectTeam(key) { if (!sim.teams.has(key)) return; curKey = key; $("e-msg").hidden = true; refreshRoster(); }
+function selectTeam(key) { if (!TEAMDEF.has(key)) return; curKey = key; $("e-msg").hidden = true; refreshRoster(); }
 function renderTeamList() {
   const q = $("t-q").value.trim().toLowerCase(), lg = $("t-league").value, onlyEd = $("t-edited").checked;
   const keys = (lg ? LEAGUES.find(L => L.id === lg).keys : ALL_KEYS()).filter(k => (!onlyEd || isEdited(k)) &&
     (!q || teamName(k).toLowerCase().includes(q) || rosterOf(k).some(id => id && P.get(id).name.toLowerCase().includes(q))));
-  $("t-count").textContent = keys.length + "팀" + (EDITS.size ? " / 수정 " + EDITS.size : "");
+  $("t-count").textContent = keys.length + "팀" + (nEdited() ? " / 수정 " + nEdited() : "");
   $("t-list").innerHTML = keys.map(k => {
     const s = teamSummary(k), names = rosterOf(k).map(id => id ? P.get(id).name : "빈 자리").join(", ");
     return '<div class="ti' + (k === curKey ? " sel" : "") + '" data-team="' + esc(k) + '"><span class="tn">' + esc(teamName(k)) + (isEdited(k) ? ' <span class="badge ed">수정</span>' : "") +
@@ -145,13 +166,16 @@ function renderTeamList() {
 }
 function renderEditor() {
   const key = curKey, ros = rosterOf(key), base = baseRoster(key), s = teamSummary(key);
-  $("e-title").innerHTML = esc(teamName(key)) + (isEdited(key) ? ' <span class="badge ed">수정됨</span>' : "");
-  $("e-sub").textContent = TEAM_LEAGUE.get(key).name + (isEdited(key) ? "  /  원래: " + base.map(id => id ? P.get(id).name : "-").join(", ") : "");
+  const def = TEAMDEF.get(key);
+  $("e-title").innerHTML = (def.tbd ? '<input id="e-name" type="text" maxlength="30" placeholder="팀 이름 입력" value="' + esc(NAMES.get(key) || "") + '"> <span class="badge">TBD 슬롯</span>' : esc(teamName(key))) + (isEdited(key) ? ' <span class="badge ed">수정됨</span>' : "");
+  if (def.tbd) $("e-name").onchange = e => { const v = e.target.value.trim(); if (v) NAMES.set(key, v.slice(0, 30)); else NAMES.delete(key); saveEdits(); refreshRoster(); };
+  const staff = [def.hc ? "감독 " + def.hc : "", def.ac ? "코치 " + def.ac : "", (def.subs || []).length ? "후보 " + def.subs.map(id => P.get(id).name).join(", ") : ""].filter(Boolean).join("  /  ");
+  $("e-sub").textContent = TEAM_LEAGUE.get(key).name + (staff ? "  /  " + staff : "") + (EDITS.has(key) ? "  /  원래: " + base.map(id => id ? P.get(id).name : "-").join(", ") : "");
   $("e-reset").disabled = !isEdited(key);
   $("e-table").innerHTML = "<thead><tr><th>#</th><th class=\"l\">선수</th><th class=\"l\">역할</th><th class=\"l\">주 요원</th><th>지표</th><th>레이팅</th><th>ACS</th><th>K/D</th><th>KAST</th><th>FK/FD</th><th>나이</th><th></th></tr></thead><tbody>" +
     ros.map((id, i) => {
       if (!id) return "<tr><td>" + (i + 1) + '</td><td class="l" colspan="10"><span class="empty">빈 자리 (평균 기록, 지표 68 대체 선수로 계산)</span></td><td></td></tr>';
-      const p = P.get(id), st = p.s && !p.est ? p.s : null, ag = (p.topag || []).slice(0, 2).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ");
+      const p = P.get(id), st = SR(p), ag = (p.topag || []).slice(0, 2).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ");
       return "<tr><td>" + (i + 1) + '</td><td class="l"><span class="pname" data-pid="' + esc(id) + '">' + esc(p.name) + "</span>" + (p.est ? ' <span class="badge">추정</span>' : "") + (base.includes(id) ? "" : ' <span class="badge ed">영입</span>') +
         '</td><td class="l">' + ROLE[p.role] + '</td><td class="l">' + esc(ag || "-") + "</td><td>" + p.ovr + "</td><td>" + (st ? fx(st.r, 2) : "-") + "</td><td>" + (st ? fx(st.acs, 0) : "-") + "</td><td>" + (st ? fx(st.kd, 2) : "-") +
         "</td><td>" + (st ? fx(st.kast, 0) + "%" : "-") + "</td><td>" + (st ? fx(st.fkfd, 2) : "-") + "</td><td>" + (ageOf(p) || "-") + '</td><td><button class="ghost small" data-rm="' + i + '">빼기</button></td></tr>';
@@ -180,14 +204,14 @@ function renderSearch() {
   const list = filterPlayers("s").sort((a, b) => (realR(b) || 0) - (realR(a) || 0) || b.ovr - a.ovr).slice(0, 80);
   const r = rosterOf(curKey), full = !r.includes(null);
   $("s-list").innerHTML = list.length ? list.map(p => {
-    const inR = r.includes(p.id), ct = curTeamOf(p.id), st = p.s && !p.est ? p.s : null;
+    const inR = r.includes(p.id), ct = curTeamOf(p.id), st = SR(p);
     return '<div class="li"><div><span class="pname" data-pid="' + esc(p.id) + '">' + esc(p.name) + '</span><span class="pteam">' + esc(ct ? teamName(ct) : "소속 없음") + " / " + (REGION[p.region] || "") + "</span></div>" +
       '<span class="badge">' + ROLE[p.role] + '</span><span class="muted" title="실제 레이팅 / ACS">' + (st ? fx(st.r, 2) + " / " + fx(st.acs, 0) : "기록 없음") + "</span>" +
       '<button class="small" data-add="' + esc(p.id) + '"' + (inR || full ? " disabled" : "") + ">" + (inR ? "포함" : "추가") + "</button></div>";
   }).join("") : '<div class="li muted">검색 결과가 없습니다.</div>';
 }
 function shareLink() {
-  const url = location.href.split("#")[0] + "#e=" + encodeURIComponent(JSON.stringify(Object.fromEntries(EDITS)));
+  const url = location.href.split("#")[0] + "#e=" + encodeURIComponent(JSON.stringify(editObj()));
   history.replaceState(null, "", url);
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => note("수정 내용이 담긴 링크를 복사했습니다."), () => note("주소창의 링크를 복사하세요."));
 }
@@ -290,7 +314,7 @@ function boxTable(el, lines, team, perMap, showReal) {
   const ag = new Map(team.pl.map(p => [p.id, p.ag])), order = team.pl.map(p => p.id);
   const rows = lines.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const m = perMap || 1, perM = perMap > 1;
-  const real = (id, k, f) => { const p = P.get(id); return showReal && p && p.s && !p.est ? '<span class="sub-real">실제 ' + f(p.s[k]) + "</span>" : ""; };
+  const real = (id, k, f) => { const p = P.get(id); return showReal && SR(p) ? '<span class="sub-real">실제 ' + f(SR(p)[k]) + "</span>" : ""; };
   el.innerHTML = "<thead><tr><th>선수</th><th class=\"l\">요원</th><th>" + (perM ? "K / D / A (맵당)" : "K / D / A") + "</th><th>K/D</th><th>ACS</th><th>ADR</th><th>KAST</th><th>HS%</th><th>" + (perM ? "FK / FD (맵당)" : "FK / FD") + "</th><th>KPR</th><th>APR</th><th>" + (perM ? "3킬+ (맵당)" : "3킬+") + "</th><th>레이팅*</th></tr></thead><tbody>" +
     rows.map(L => {
       const a = AG[ag.get(L.id)], pid = P.has(L.id) ? L.id : null, multi = L.mk[3] + L.mk[4] + L.mk[5];
@@ -351,6 +375,15 @@ function initTips() {
   });
 }
 function renderCal() {
+  const mm = DATA.mapmeta, br = DATA.build_report || {};
+  $("mm-games").textContent = mm.games.toLocaleString(); $("mm-r").textContent = mm.team_map_split_half_r.toFixed(3); $("mm-rel").textContent = mm.team_map_reliability.toFixed(2);
+  $("mm-pr").textContent = br.player_map_year_to_year_r != null ? br.player_map_year_to_year_r.toFixed(3) : "-"; $("mm-pn").textContent = br.player_map_pairs || "-";
+  $("map-table").innerHTML = "<thead><tr><th class='l'>맵</th><th>실제 수비 라운드 승률</th><th>엔진 수비 보정</th></tr></thead><tbody>" +
+    DATA.maps.pool.map(m => "<tr><td class='l'>" + m + "</td><td>" + (mm.def_rate[m] * 100).toFixed(1) + "%</td><td>" + mm.defBonus[m].toFixed(1) + "</td></tr>").join("") + "</tbody>";
+  const BR = DATA.build_report;
+  if (BR) { const nm = { r: "레이팅", acs: "ACS", kd: "K/D", kast: "KAST", adr: "ADR", kpr: "KPR", apr: "APR", fkfd: "FK/FD" }, sl = BR.within_player_slopes_per_unit_team_map_winrate;
+    $("ctx-table").innerHTML = "<thead><tr><th>지표</th><th>팀 맵 승률 +10%p당 변화</th></tr></thead><tbody>" + Object.entries(sl).map(([k, v]) => "<tr><td>" + nm[k] + "</td><td>" + (v >= 0 ? "+" : "") + (v / 10).toFixed(k === "acs" || k === "adr" || k === "kast" ? 2 : 4) + "</td></tr>").join("") +
+      '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">대회 기록 ' + BR.event_records_matched.toLocaleString() + "건, 보정한 선수 " + BR.players_team_adjusted + "명</caption>"; }
   if (!CAL) return;
   const name = { kpr: "KPR", apr: "APR", adr: "ADR", acs: "ACS", kast: "KAST", hs: "HS%", kd: "K/D", fkfd: "FK/FD" };
   $("cal-table").innerHTML = "<thead><tr><th>지표</th><th>실제 평균</th><th>측정 평균</th><th>실제 편차(SD)</th><th>측정 편차(SD)</th><th>상관계수 r</th></tr></thead><tbody>" +
@@ -428,8 +461,8 @@ function matchOne() {
 /* ------------------------------------------------------------------ DB */
 const DBCOL = [
   ["선수", p => p.name, "l"], ["현재 팀", p => curTeamOf(p.id) ? teamName(curTeamOf(p.id)) : "소속 없음", "l"], ["지역", p => REGION[p.region] || "", "l"], ["역할", p => ROLE[p.role], "l"], ["티어", p => p.tier],
-  ["나이", p => ageOf(p)], ["지표", p => p.ovr], ["2027 예상", p => projOvr(p, 1), 1], ["레이팅", p => realR(p), 2], ["ACS", p => p.s && !p.est ? p.s.acs : null, 0],
-  ["K/D", p => p.s && !p.est ? p.s.kd : null, 2], ["KPR", p => p.s && !p.est ? p.s.kpr : null, 2], ["ADR", p => p.s && !p.est ? p.s.adr : null, 0], ["KAST", p => p.s && !p.est ? p.s.kast : null, 0], ["HS%", p => p.s && !p.est ? p.s.hs : null, 0], ["맵", p => p.maps]
+  ["나이", p => ageOf(p)], ["지표", p => p.ovr], ["2027 예상", p => projOvr(p, 1), 1], ["레이팅", p => realR(p), 2], ["팀 보정 레이팅", p => SR(p) ? p.s.r : null, 2], ["ACS", p => SR(p) ? SR(p).acs : null, 0],
+  ["K/D", p => SR(p) ? SR(p).kd : null, 2], ["KPR", p => SR(p) ? SR(p).kpr : null, 2], ["ADR", p => SR(p) ? SR(p).adr : null, 0], ["KAST", p => SR(p) ? SR(p).kast : null, 0], ["HS%", p => SR(p) ? SR(p).hs : null, 0], ["맵", p => p.maps]
 ];
 let dbSort = { c: 8, dir: -1 };
 function renderDB() {
@@ -454,7 +487,14 @@ async function openPlayer(id) {
   h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + '"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
     '<div><h3 style="margin-bottom:8px">지표 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>지표</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + p.ovr + "</td></tr>" +
       sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + q.ovr.toFixed(1) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
-  if (p.s && !p.est) h += '<h3 style="margin-top:14px">실제 기록 (가중 평균)</h3><div class="kv">' + [["레이팅", "r", 2], ["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 1], ["ADR", "adr", 0], ["KPR", "kpr", 2], ["APR", "apr", 2], ["FK/FD", "fkfd", 2], ["HS%", "hs", 0]].map(([k, f, d]) => "<div><span>" + k + "</span>" + fx(p.s[f], d) + "</div>").join("") + "</div>";
+  if (SR(p)) {
+    const K = [["레이팅", "r", 2], ["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 1], ["ADR", "adr", 0], ["KPR", "kpr", 2], ["APR", "apr", 2], ["FK/FD", "fkfd", 2], ["HS%", "hs", 0]];
+    h += '<h3 style="margin-top:14px">기록 (가중 평균)</h3><table class="data compact"><tr><th>구분</th>' + K.map(k => "<th>" + k[0] + "</th>").join("") + "</tr>" +
+      "<tr><td>실제 기록</td>" + K.map(([, f, d]) => "<td>" + fx(SR(p)[f], d) + "</td>").join("") + "</tr>" +
+      "<tr><td>팀 성적 보정 후</td>" + K.map(([, f, d]) => "<td>" + fx(p.s[f], d) + "</td>").join("") + "</tr></table>" +
+      '<div class="muted">' + (p.ctx != null ? "소속팀 맵 승률이 평균보다 " + (p.ctx >= 0 ? "+" : "") + fx(p.ctx * 100, 1) + "%p였던 대회들 기준으로 보정. 엔진은 보정 후 값을 씁니다." : "대회별 팀 성적을 찾지 못해 보정하지 않았습니다.") + "</div>";
+  }
+  if (p.mapf) h += '<h3 style="margin-top:14px">맵별 레이팅 차이 <span class="muted">(전체 대비, 표본 적으면 0 쪽으로)</span></h3><div class="kv">' + DATA.maps.pool.map(m => "<div><span>" + m + "</span>" + (p.mapf[m] != null ? (p.mapf[m] >= 0 ? "+" : "") + fx(p.mapf[m], 3) : "-") + "</div>").join("") + "</div>";
   if (p.car && p.car.length) h += '<h3 style="margin-top:14px">경력</h3><ul class="muted">' + p.car.map(c => "<li>" + esc(c) + "</li>").join("") + "</ul>";
   h += '<h3 style="margin-top:14px">대회별 기록</h3><div id="pm-ev" class="scroll muted">불러오는 중...</div>';
   h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + "</button></div>";

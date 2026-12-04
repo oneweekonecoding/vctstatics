@@ -1,0 +1,38 @@
+[PA]
+T1|KR|BuZz / TenZ / iZu / crashies / stax|Sacy|sungmin|t1
+Gen.G|KR|Dambi / Ray / t3xture / Karon / MaKo|solo|HSK|gen
+Paper Rex|SG|Primmie / something / PatMen / invy / f0rsakeN|alecks|Panda|prx
+FULL SENSE|TH|JitboyS / Leviathan / seph1roth / Kr1stal / ?|Crws|THEE|fs
+Rex Regum Qeon|ID|Jemkin / Monyet / xffero / ? / ?|Faded||rrq
+Crazy Raccoon|JP|Meiy / Aace / CLZ / Akame / SugarZ3ro|Vorz||
+ZETA DIVISION|JP|Absol / KEN / SyouTa / eKo / yatsuka|XQQ||zeta
+GAM Esports|VN|crazyguy / ? / ? / ? / ?|||
+[AM]
+100 Thieves|US|Timotino / Asuna / Cryo / vora / bang|Nbs|d00mbr0s|100t
+G2 Esports|US|Sato / HYUNMIN / leaf / trent / kiNgg|JoshRT|shhhack, Robert_Yip|g2
+KRÜ Visa|CL|raised / Darker / david / ? / ?|ZONYK|arthur|kru
+LEVIATÁN|AR|spikeziN / Neon / lukxo / blowz / erde|Onur|Jhein|lev
+LOUD|BR|tkzin / basic / artzin / DaviH / cortezia|Romanilly|Bati|loud
+MIBR|BR|dgzin / turkish / Kring / Less / ?|fRoD|Happy|mibr
+NRG|US|mada / zekken / skuba / eeiu / Ethan|bonkar|mitch|nrg
+Sentinels|US|OXY / canzerra / johnqt / brawk / keiko / Zellsis|Ewok|GUNTER|sen
+[EM]
+FUT Esports|TR|aspas / Wo0t / yetujey / Hezacoil / batujnax|?|Bambino|fut
+BBL Esports|TR|Lar0k / ComeBack / oroni / Loita / ?|KEY||bbl
+FNATIC|UK|kaajak / marteen / Minny / Cloud / valyn|ANGE1||fnc
+Gentle Mates|FR|kozzy / Alfajer / MAGNUM / Ruxic / Boaster|kaplan|Desmo|m8
+Team Vitality|FR|JAWGEMO / Jamppi / Chronicle / Sayonara / PROFEK|Scuttt|slk, Szed|vit
+Karmine Corp|FR|LewN / N4RRATE / SUYGETSU / avez / dos9|ZE1SH|simoz|kc
+Team Heretics|ES|Jamelinho213 / benjyfishy / hiro / RieNs / chloric|neilzinho|weber|th
+Team Liquid|NL|Kachoww / GSR / nAts / kamo / ?|LohaN|yaotziN, 7Teen|tl
+[CN]
+All Gamers||f4ngeer / Jinggg / Spring / Shr1mp / K1ra|Fayde|Septem7|ag
+Bilibili Gaming||whzy / Knight / alvinboy / nephh / Smoggy|Itopata|Jexen|blg
+EDward Gaming||stew / Jieni7 / Rossy / iamgrq / ?|Autumn|signed|edg
+JD Gaming||zhe / glacier / Yuicaw / BerLIN / jkuro|bail|Desire|jdg
+Trace Esports||Kai / Nicc / CHICHOO / nobody / deLb|AfteR|Viva|te
+TYLOO||Splash / slowly / satellite / SiuFatBB / ?|pipsoN||tyl
+Weibo Gaming||Satoshi / BABYBAY / Erv / Yoyo / Lysoar|Milan|Stardust|wbg
+Xi Lai Gaming||ZmjjKK / Zeus / d4v41 / WsLeo / happywei|?|Muggle|xlg
+Dragon Ranger Gaming||SpiritZ1 / Life / AAAY / lucas / Flex1n|NaThanD|LT|drg
+Nova Esports||swagzor / cb / GuanG / Ezeir / ?|24K||nova

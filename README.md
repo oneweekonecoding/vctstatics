@@ -1,9 +1,9 @@
 # VCT 로스터 성적 측정기
 
-VCT 선수들의 2023~2026 실제 기록(vlr.gg, Liquipedia 공개 기록)으로 로스터별 시즌 성적과 개인 기록을 측정하는 정적 웹 페이지입니다. 빌드 과정 없이 GitHub Pages에서 바로 동작합니다.
+VCT 선수들의 2023~2026 실제 기록(vlr.gg, Liquipedia 공개 기록)으로 VCT 2027 Kickoff 예상 로스터의 시즌 성적과 개인 기록을 측정하는 정적 웹 페이지입니다. 빌드 과정 없이 GitHub Pages에서 바로 동작합니다.
 
 ## 기능
-- **로스터 편집**: 1부 48팀, 2부 162팀 중 어느 팀이든 검색해 선수를 빼고 넣을 수 있습니다. 다른 팀 선수를 넣으면 원래 팀에서 빠집니다. 수정 내용은 브라우저에 저장되고 링크로 공유할 수 있습니다.
+- **로스터 편집**: 2027 Kickoff 4개 리그 48개 자리(TBD 자리는 팀 이름 입력 가능)와 2부 팀 중 어느 팀이든 검색해 선수를 빼고 넣을 수 있습니다. 빈 자리는 평균 기록의 대체 선수로 채웁니다. 다른 팀 선수를 넣으면 원래 팀에서 빠집니다. 수정 내용은 브라우저에 저장되고 링크로 공유할 수 있습니다.
 - **시즌 측정**: 리그의 모든 팀 조합을 라운드 엔진으로 돌려 맵 승률을 재고, 그 승률로 리그를 20,000번 진행해 순위, 플레이오프, 우승 확률을 냅니다. 선수별 K/D/A, ACS, ADR, KAST, HS%, FK/FD, KPR, APR도 함께 나옵니다. 2027~2029 시즌은 나이 곡선을 적용합니다.
 - **맞대결 측정**: 두 팀 Bo1/3/5 1,000회 측정, 세트 스코어 분포, 경기 1회 예시(라운드별 결과).
 - **선수 DB**: 2,344명 검색, 정렬, 대회별 기록.
@@ -22,21 +22,26 @@ python3 -m http.server 8000   # http://localhost:8000
 | 경로 | 내용 |
 |---|---|
 | `index.html`, `css/`, `js/app.js` | 화면 |
-| `engine/sim_core.js` | 라운드 엔진 (Node, 브라우저 공용). 사이트는 `measure: true`, `dayForm: false`, `streakBonus: 0`, `useCoach: false`, `duelScale: 80`으로 씁니다 |
+| `engine/sim_core.js` | 라운드 엔진 (Node, 브라우저 공용). 사이트는 `measure: true`, `dayForm: false`, `streakBonus: 0`, `useCoach: false`, `duelScale: 85`으로 씁니다 |
 | `data/` | 선수, 팀, 요원, 맵, 생년월일, 대회별 원본 기록, 보정 결과 |
-| `tools/calibrate.js` | 보정 검사. `node tools/calibrate.js '{"duelScale":80,"measure":true}' data/calibration.json` |
+| `tools/rosters2027.txt`, `tools/build_league2027.py` | 2027 Kickoff 예상 로스터 원본과 변환 |
+| `tools/scrape_events.py`, `tools/scrape_mapstats.py`, `tools/scrape_teammaps.py` | vlr.gg 대회별 팀 전적, 맵별 선수 기록, 팀 맵 기록 수집 (`tools/cache/`에 캐시) |
+| `tools/build_players.py` | 소속팀 성적 보정, 지표 재계산 -> `data/players.json`, `data/build_report.json` |
+| `tools/build_mapmeta.py` | 맵별 공수 균형, 팀 맵 강약 -> `data/mapmeta.json` |
+| `tools/fetch_birthdates.py` | Liquipedia에서 빠진 생년월일 채우기 (Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행) |
+| `tools/calibrate.js` | 보정 검사. `node tools/calibrate.js '{"duelScale":85,"measure":true}' data/calibration.json` |
 
-## 보정 결과 (1부 선수 238명, 실제 기록 대비)
+## 보정 결과 (1부 선수 238명, 소속팀 보정 후 기록 대비)
 | 지표 | 실제 평균 | 측정 평균 | 실제 SD | 측정 SD | 상관 r |
 |---|---|---|---|---|---|
-| KPR | 0.695 | 0.686 | 0.074 | 0.076 | 0.89 |
-| APR | 0.271 | 0.259 | 0.073 | 0.073 | 0.95 |
-| ADR | 130.1 | 129.7 | 12.1 | 11.9 | 0.92 |
-| ACS | 198.1 | 196.2 | 19.8 | 18.2 | 0.85 |
-| KAST | 71.0 | 71.5 | 2.4 | 2.1 | 0.74 |
+| KPR | 0.692 | 0.688 | 0.074 | 0.080 | 0.88 |
+| APR | 0.269 | 0.263 | 0.073 | 0.075 | 0.96 |
+| ADR | 129.6 | 130.2 | 12.2 | 12.1 | 0.92 |
+| ACS | 197.5 | 197.1 | 19.9 | 18.7 | 0.85 |
+| KAST | 70.8 | 71.5 | 2.4 | 1.9 | 0.69 |
 | HS% | 28.2 | 28.2 | 4.2 | 4.2 | 0.99 |
-| K/D | 1.00 | 1.00 | 0.109 | 0.111 | 0.89 |
-| FK/FD | 1.02 | 0.98 | 0.207 | 0.212 | 0.96 |
+| K/D | 0.992 | 1.000 | 0.107 | 0.109 | 0.88 |
+| FK/FD | 1.013 | 0.979 | 0.203 | 0.211 | 0.96 |
 
 ## 주의
-데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다. 팬이 만든 비공식 도구이며, VALORANT와 VCT는 Riot Games의 상표입니다.
+선수 기록은 2026 Champions 종료 시점 기준입니다. 2027 로스터는 공식 발표가 아닌 예상 로스터입니다. 팬이 만든 비공식 도구이며, VALORANT와 VCT는 Riot Games의 상표입니다.

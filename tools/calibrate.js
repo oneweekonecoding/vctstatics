@@ -7,7 +7,7 @@ const data={players:D("players.json"),teams:D("teams.json"),t2teams:D("t2teams.j
 const keys=data.teams.map(t=>t.key);const P=new Map(data.players.map(p=>[p.id,p]));
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
 const corr=(x,y)=>{const mx=mean(x),my=mean(y);let a=0,b=0,c=0;x.forEach((v,i)=>{a+=(v-mx)*(y[i]-my);b+=(v-mx)**2;c+=(y[i]-my)**2});return a/Math.sqrt(b*c)};
-const cfg=JSON.parse(process.argv[2]||"{}");
+const cfg=Object.assign({defBonusMap:D("mapmeta.json").defBonus},JSON.parse(process.argv[2]||"{}"));
 const sim=createSim(data,Object.assign({seed:7,dayForm:false,streakBonus:0,useCoach:false},cfg));
 const T=keys.map(k=>sim.team(k));const agg={};
 for(let i=0;i<T.length;i++)for(let j=0;j<T.length;j++){if(i==j)continue;for(let m=0;m<3;m++){const r=sim.simulateMap(T[i],T[j],{map:data.maps.pool[(i+j+m)%7]});
