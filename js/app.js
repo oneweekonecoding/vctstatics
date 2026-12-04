@@ -26,7 +26,7 @@ function seedVal() { const v = $("g-seed").value; return v === "" ? Math.floor(M
 
 /* ------------------------------------------------------------------ load */
 async function load() {
-  const files = ["players", "league2027", "teams", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta", "regions", "rating_formula", "map_profile", "agent_skills", "tactics_check", "meta_comps", "recent_agents"];
+  const files = ["players", "league2027", "teams", "t2teams", "agents", "maps", "birthdates", "calibration", "build_report", "mapmeta", "regions", "rating_formula", "map_profile", "agent_skills", "tactics_check", "meta_comps", "recent_agents", "agent_roles"];
   const got = await Promise.all(files.map(f => fetch("data/" + f + ".json?v=" + (window.VCT_VER || "")).then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
   DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
   sim = VCTSim.createSim(Object.assign({}, DATA, { teams: [], t2teams: [], mapProfile: DATA.map_profile, agentSkills: DATA.agent_skills }), Object.assign({ seed: 1, defBonusMap: defBonusMap(), ratingCoef: DATA.rating_formula.coef }, ENGINE_CFG));
@@ -805,8 +805,9 @@ const DBCOL = [
 ];
 let dbSort = { c: 7, dir: -1 };
 /* ------------------------------------------------------------------ comp recommendation
-   For each map, comps for the target team (5 different agents, at least one smoke agent (controller or Viper), at least
-   one initiator, at most 2 of a role) against the opponent as the match options set it up.
+   For each map, comps for the target team (5 different agents, at most 2 of a role, one of the four position patterns
+   or, outside them, a comp that has smoke, info and entry by roleFit) against the opponent as the match options set it up.
+   Ranking adds the meta, recent-use and role-split (roleFit) bonuses to the scrim round share.
    "familiar": every player on one of his 4 best agents by proficiency (all such comps). "new": nNew players on agents
    below 60 proficiency outside their 6 best, the rest on their 4 best (random draws).
    1) rank every candidate by sim.compEdge (the engine's own comp terms without playing rounds; r 0.94-0.97 with scrim
@@ -819,12 +820,35 @@ const REC_Q = [[4, 200, 2, 400, 600], [6, 300, 2, 800, 1200], [8, 500, 3, 1500, 
 const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격", sentinel: "감시", controller: "연막", initiator: "척후" };
 const SHAPES = { any: null, duelist: [2, 1, 1, 1], sentinel: [1, 2, 1, 1], controller: [1, 1, 2, 1], initiator: [1, 1, 1, 2] };
 const posCount = ags => { const c = { duelist: 0, sentinel: 0, controller: 0, initiator: 0 }; ags.forEach(i => { if (AG[i] && c[AG[i].role] != null) c[AG[i].role]++; }); return c; };
-const shapeLabel = ags => { const c = posCount(ags); return POS.map(r => c[r] + POSKO[r]).join(" / "); };
+const shapeLabel = ags => { const c = posCount(ags); return POS.map(r => c[r] + POSKO[r]).join(" / ") + (!c.controller && ags.some(i => AG[i] && AG[i].en === "Viper") ? " (연막은 바이퍼)" : ""); };
+/* comp roles (data/agent_roles.json, namu.wiki 발로란트/요원): a comp needs info, space and entry; every comp has a smoke
+   agent; 3+ agents of one role breaks the balance; one agent carrying two of the jobs alone is fragile.
+   info, entry: summed agent weights, capped at 1. space: main smoke 0.6 (sub smoke only 0.35) + pressure/denial agents.
+   fit 0..1 = 0.28 x (info + space + entry) + 0.08 (no single-agent dependence) + 0.08 x share of the current patch meta.
+   ok: smoke, info >= 0.5 and entry >= 0.5 (the minimum for comps outside the four position patterns). */
+const ROLES = () => DATA.agent_roles || { sub: {}, info: {}, space: {}, entry: {}, mainSmoke: [], subSmoke: [], patchMeta: { agents: [] } };
+const subOf = a => (AG[a] && ROLES().sub[AG[a].en]) || "";
+const RF_CACHE = new Map();
+function roleFit(ags) {
+  const key = ags.slice().sort((a, b) => a - b).join(","); if (RF_CACHE.has(key)) return RF_CACHE.get(key);
+  const R = ROLES(), en = ags.map(i => AG[i] && AG[i].en), sum = t => Math.min(1, en.reduce((s, x) => s + (R[t][x] || 0), 0));
+  const main = en.some(x => R.mainSmoke.includes(x)), sub = en.some(x => R.subSmoke.includes(x)), smoke = main ? 0.6 : sub ? 0.35 : 0;
+  const info = sum("info"), entry = sum("entry"), space = Math.min(1, smoke + en.reduce((s, x) => s + (R.space[x] || 0), 0));
+  const iP = en.filter(x => (R.info[x] || 0) >= 0.5), eP = en.filter(x => (R.entry[x] || 0) >= 0.5);
+  const solo = iP.length === 1 && eP.length === 1 && iP[0] === eP[0] ? iP[0] : null;
+  const nMeta = en.filter(x => R.patchMeta.agents.includes(x)).length, nm = R.patchMeta.agents.length || 1;
+  const o = { info, space, entry, smoke: main ? "main" : sub ? "sub" : "", solo, nMeta, nm, ok: smoke > 0 && info >= 0.5 && entry >= 0.5,
+    fit: 0.28 * (info + space + entry) + (solo ? 0 : 0.08) + 0.08 * Math.min(1, nMeta / nm) };
+  RF_CACHE.set(key, o); return o;
+}
+/* shape: { pats: position patterns allowed, other: also any other shape (each role at most 2) that meets roleFit.ok };
+   null = all four patterns and other */
 function compOk(ags, shape) {
   if (new Set(ags).size !== ags.length) return false;
-  const c = posCount(ags);
-  if (!shape) return POS.every(r => c[r] >= 1 && c[r] <= 2);
-  return shape.some(sh => POS.every((r, i) => c[r] === sh[i]));
+  const c = posCount(ags); if (POS.some(r => c[r] > 2)) return false;
+  const pats = shape ? shape.pats : Object.values(SHAPES).filter(Boolean), other = shape ? shape.other : true;
+  if (pats.some(sh => POS.every((r, i) => c[r] === sh[i]))) return true;
+  return other && roleFit(ags).ok;
 }
 /* recent use (data/recent_agents.json): maps on each agent at events of the last 365 days of data. An agent's pick
    order for a player is proficiency + 25 x his share of those maps + 10 if he played it on 3+ maps, so agents he has
@@ -869,6 +893,7 @@ function metaFit(map, ags) {
 const koOf = en => { const g = AG.find(a => a.en === en); return g ? g.ko : en; };
 /* the meta weight, in percentage points of round win share for a full fit: added to the scrim result only to rank comps */
 const META_W = [0, 0.5, 1.5];
+const ROLE_W = [0, 1, 2.5];   /* role-split weight (%p of round share for a full roleFit), same use as META_W */
 /* meta comps: one agent from each slot group plus a fifth from the article comp, the must-pick or the other slot options,
    given to the players in the orders with the highest summed proficiency (best 3 orders that fit the position rules) */
 function perms(a) { if (a.length <= 1) return [a.slice()]; const out = []; a.forEach((x, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).forEach(p => out.push([x].concat(p)))); return out; }
@@ -912,11 +937,12 @@ async function recommend() {
   const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
-  const rw = META_W[+$("m-rrecent").value];
-  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return (f ? mw / 100 * f.fit : 0) + rw / 100 * recentFit(X.pl, agsOf(c)); };
+  const rw = META_W[+$("m-rrecent").value], ow = ROLE_W[+$("m-rrole").value];
+  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return (f ? mw / 100 * f.fit : 0) + rw / 100 * recentFit(X.pl, agsOf(c)) + ow / 100 * roleFit(agsOf(c)).fit; };
   const edge = (map, c) => Ys.reduce((t, Y) => t + sim.compEdge(X, Y, map, c), 0) / Ys.length + bonus(map, c) * 200;   /* 1 edge unit is about 0.5%p of round share */
   /* position patterns ticked: all four (or none) = any */
-  const shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value), shape = shKeys.length && shKeys.length < 4 ? shKeys.map(k => SHAPES[k]) : null, famR = famComps(X.pl, shape), fams = famR.list, res = [];
+  const shAll = document.querySelectorAll("#m-rshape input").length, shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value),
+    shape = shKeys.length && shKeys.length < shAll ? { pats: shKeys.filter(k => SHAPES[k]).map(k => SHAPES[k]), other: shKeys.includes("other") } : null, famR = famComps(X.pl, shape), fams = famR.list, res = [];
   const KN = { fam: "익숙한", new: "새로운", meta: "정석" };
   for (const map of maps) {
     const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape) && X.pl.every(p => roleOk(p, curC[p.id]));
@@ -947,9 +973,11 @@ async function recommend() {
     /* player -> agent, ordered by position (타격, 감시, 연막, 척후) */
     const rows = X.pl.map(p => ({ p, a: o.c[p.id] })).sort((x, y) => POS.indexOf((AG[x.a] || {}).role) - POS.indexOf((AG[y.a] || {}).role));
     const list = '<div class="shape">' + shapeLabel(ags) + "</div>" + rows.map(({ p, a }) => { const g = AG[a], pr = p.prof[a] || 0, low = !fam.get(p.id).has(a);
-      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
+      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + (subOf(a) ? esc(subOf(a)) + ", " : "") + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
+    const R = roleFit(ags), lv = v => v >= 1 ? "충분" : v >= 0.5 ? "보통" : "부족";
+    const roleL = '<div class="muted" data-tip="' + esc("나무위키 발로란트/요원 4장 기준. 정보 " + R.info.toFixed(1) + ", 영역 " + R.space.toFixed(2) + ", 진입 " + R.entry.toFixed(1) + (R.smoke === "sub" ? ", 메인 연막 없음" : "") + (R.solo ? ", " + koOf(R.solo) + " 혼자 정보와 진입을 맡음" : "")) + '">역할 분담: 정보 ' + lv(R.info) + ", 영역 " + lv(R.space) + ", 진입 " + lv(R.entry) + (R.solo ? ", " + esc(koOf(R.solo)) + " 의존" : "") + ", 패치 메타 " + R.nMeta + "/" + R.nm + "</div>";
     const f = metaFit(r.map, ags), rf = recentFit(X.pl, ags), nRec = X.pl.filter((p, j) => recMaps(p, ags[j]) >= 3).length, fit = (f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "") +
-      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>";
+      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>" + roleL;
     const tip = Ys.length > 1 ? ' data-tip="' + esc("상대별 맵 승률: " + o.r.per.map(x => x.name + " " + pct(x.mw)).join(", ")) + '"' : "";
     let res_ = '<div class="rec-r"' + tip + '><b class="big">' + pct(o.r.mw) + "</b>";
     if (base && o.same) res_ += ' <span class="badge">현재 조합 유지</span>';
@@ -969,7 +997,7 @@ async function recommend() {
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted small'>" + [
       skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
-      shape ? "구성 " + shape.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join("/")).join(", ") : "",
+      shape ? "구성 " + shape.pats.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join("/")).concat(shape.other ? ["그 외 역할 분담 충족"] : []).join(", ") : "",
       X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 고정 " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") : "",
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
