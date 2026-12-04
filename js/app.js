@@ -167,7 +167,7 @@ function initUI() {
     keys.forEach(resetTeam);
     $("m-tac").value = "both"; tacView = "*"; $("m-tmap").value = "*";
     document.querySelectorAll("#m-maps select").forEach(x => x.value = "");
-    $("m-out").innerHTML = ""; refreshAll(); $("m-msg").textContent = "두 팀을 원래 상태로 되돌렸습니다.";
+    $("m-out").innerHTML = ""; $("s-out").innerHTML = ""; refreshAll(); ($("tab-scrim").classList.contains("active") ? $("s-msg") : $("m-msg")).textContent = "두 팀을 원래 상태로 되돌렸습니다.";
   };
   $("m-ropp").innerHTML = '<option value="">팀 B (맞대결 상대)</option>' + LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
   $("m-smap").innerHTML = '<option value="*">맵 풀 전체 (' + DATA.maps.pool.length + '개)</option>' + DATA.maps.all.map(m => "<option>" + m + "</option>").join("");
@@ -188,7 +188,7 @@ function showTab(t) {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   document.querySelectorAll(".tabpane").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
   if (t === "season" && curKey) { const L = TEAM_LEAGUE.get(curKey); if (L && !LAST) $("o-league").value = L.id; }
-  if (t === "match") fillTeamSelects();
+  if (t === "match" || t === "scrim") { $(t === "match" ? "m-slot" : "s-slot").appendChild($("m-shared")); fillTeamSelects(); renderTac(); }
   if (t === "db") renderDB();
 }
 function fillTeamSelects() {
@@ -741,8 +741,9 @@ function pickMaps(rnd) {
 }
 function matchTeams() {
   const a = $("m-a").value, b = $("m-b").value, y = +$("m-year").value;
-  if (a === b) { $("m-msg").textContent = "서로 다른 팀을 고르세요."; return null; }
-  $("m-msg").textContent = "";
+  const msg = $("tab-scrim").classList.contains("active") ? $("s-msg") : $("m-msg");
+  if (a === b) { msg.textContent = "서로 다른 팀을 고르세요."; return null; }
+  msg.textContent = "";
   const mode = $("m-tac").value;
   return [buildTeam(a, y, mode), buildTeam(b, y, mode)];
 }
@@ -821,9 +822,9 @@ async function scrim() {
     }
     r.box = r.box.map(b => sim.sumLines(b));
     r.comp = [A, B].map(T => T.pl.map(p => (AG[p.ag] || {}).ko || "-").join(", "));
-    $("m-msg").textContent = "스크림 " + r.map + " 완료"; await frame();
+    $("s-msg").textContent = "스크림 " + r.map + " 완료"; await frame();
   }
-  btn.disabled = false; $("m-msg").textContent = "스크림 시드 " + seed;
+  btn.disabled = false; $("s-msg").textContent = "스크림 시드 " + seed;
   const tot = res.reduce((a, r) => ({ w: a.w + r.w, n: a.n + r.n }), { w: 0, n: 0 });
   let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 스크림 맵 승률</div><div class="v">' + pct(tot.w / tot.n) + '</div><div class="s">' + tot.n.toLocaleString() + "맵, 95% 범위 +-" + pct(1.96 * Math.sqrt(tot.w / tot.n * (1 - tot.w / tot.n) / tot.n)) + "</div></div>" + acsTiles([A, B], [0, 1].map(t => sim.sumLines(res.flatMap(x => x.box[t]))), tot.n) + "</div>";
   h += '<div class="card"><div class="card-h"><h3>맵별 스크림 결과</h3><span class="muted">' + esc(A.name) + " 기준, 맵마다 " + N + '판</span></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">맵</th><th>맵 승률</th><th>평균 스코어</th><th>공격 라운드 승률</th><th>수비 라운드 승률</th><th class="l">' + esc(A.name) + ' 조합</th><th class="l">' + esc(B.name) + " 조합</th></tr></thead><tbody>" +
@@ -838,13 +839,13 @@ async function scrim() {
     res.flatMap(r => [0, 1].map(t => '<tr><td class="l">' + esc(r.map) + '</td><td class="l">' + esc([A, B][t].name) + '</td><td class="l">' + pcell(r.ap[t], APKO) + '</td><td class="l">' + pcell(r.dp[t], DPKO) + "</td></tr>")).join("") +
     "</tbody></table></div></div>";
   h += '<div id="sc-box"></div>';
-  $("m-out").innerHTML = h;
+  $("s-out").innerHTML = h;
   const showBox = i => {
     const r = i < 0 ? null : res[i], lines = r ? r.box : [0, 1].map(t => sim.sumLines(res.flatMap(x => x.box[t]))), n = r ? r.n : tot.n;
     $("sc-box").innerHTML = [0, 1].map(t => '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + '</h3><span class="muted">' + (r ? esc(r.map) : "전체 맵") + ", " + n + '맵 평균</span></div><div class="scroll"><table class="data" id="sb' + t + '"></table></div></div>').join("");
     [0, 1].forEach(t => boxTable($("sb" + t), lines[t], [A, B][t], n, true));
   };
-  $("m-out").querySelectorAll("[data-sv]").forEach(el => el.onclick = () => showBox(+el.dataset.sv));
+  $("s-out").querySelectorAll("[data-sv]").forEach(el => el.onclick = () => showBox(+el.dataset.sv));
   showBox(res.length === 1 ? 0 : -1);
 }
 
@@ -959,7 +960,7 @@ async function recommend() {
   const nReal = k => rosterOf(k).filter(Boolean).length, skipped = oppL ? oppL.keys.filter(k => k !== key && nReal(k) < 3) : [];
   const Ys = oppL ? oppL.keys.filter(k => k !== key && nReal(k) >= 3).map(k => buildTeam(k, y, mode)) : [tm[1 - side]];
   const oppName = oppL ? oppL.name + " " + Ys.length + "팀" : Ys[0].name;
-  if (!Ys.length) { $("m-msg").textContent = "상대할 팀이 없습니다."; return; }
+  if (!Ys.length) { $("s-msg").textContent = "상대할 팀이 없습니다."; return; }
   const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
@@ -977,7 +978,7 @@ async function recommend() {
       const pool = (kind === "fam" ? fams : kind === "new" ? newComps(X.pl, nNew, rnd, 600, shape) : metaComps(X.pl, map, shape)).map(toC);
       let fin = pool.map(c => ({ c, e: edge(map, c) })).sort((a, b) => b.e - a.e).slice(0, nf);
       if (kind === "fam" && curOk && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC });
-      $("m-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
+      $("s-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
       const sc = x => x.r.rs + bonus(map, x.c);
       fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n1, seed + 1) })).sort((a, b) => sc(b) - sc(a)).slice(0, nk);
       fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n2, seed + 2) })).sort((a, b) => sc(b) - sc(a));
@@ -989,7 +990,7 @@ async function recommend() {
     }
     res.push(out);
   }
-  btn.disabled = false; $("m-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + oppName + ")";
+  btn.disabled = false; $("s-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + oppName + ")";
   const KT = { cur: "현재 조합", fam: "익숙한 최적 조합", new: "새로운 최적 조합 (낯선 요원 " + nNew + "명)", meta: "정석 최적 조합" };
   const card = (r, i, k) => {
     const o = r[k], base = k === "cur" ? null : r.cur.r;
@@ -1024,14 +1025,14 @@ async function recommend() {
       X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 고정 " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") : "",
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
-  $("m-out").innerHTML = h;
-  $("m-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
+  $("s-out").innerHTML = h;
+  $("s-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
     const [i, k] = b.dataset.rapply.split(":"), r = res[+i], c = r[k].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
     a[r.map] = Object.fromEntries(Object.entries(c).filter(([pid]) => P.has(pid)));
     AGS.set(key, a); saveEdits(); b.textContent = "적용됨"; b.disabled = true;
     const sw = $("m-tac").value === "auto" || $("m-tac").value === "site"; if (sw) $("m-tac").value = "both";
     renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
-    $("m-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
+    $("s-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
 }
 function renderDB() {
