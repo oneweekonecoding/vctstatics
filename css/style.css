@@ -317,3 +317,4 @@ table.dmat td, table.dmat th { white-space: nowrap; }
 .coach .cnote.info { --c: #3b82f6; } .coach .cnote.comp { --c: #8b5cf6; } .coach .cnote.star { --c: #c9a227; }
 details.fn summary { cursor: pointer; color: var(--text-secondary); }
 details.fn[open] summary { margin-bottom: 4px; }
+.coach .cnote.warn { color: inherit; }

@@ -457,13 +457,14 @@ async function runSeason() {
     const seed = seedVal(); sim.reseed(seed); const rnd = mulberry32(seed ^ 0x9e3779b9);
     const L = LEAGUES.find(l => l.id === $("o-league").value), years = +$("o-year").value, bo = +$("o-bo").value, games = $("o-double").value === "1" ? 2 : 1, K = +$("o-po").value, M = +$("o-maps").value;
     const keys = L.keys, T = keys.map(k => buildTeam(k, years)), n = T.length, pool = DATA.maps.pool;
-    const pm = T.map(() => new Array(n).fill(0.5)), acc = T.map(() => []), mapsN = new Array(n).fill(0), rw = new Array(n).fill(0), rt = new Array(n).fill(0);
+    const mw = T.map(() => ({})), pm = T.map(() => new Array(n).fill(0.5)), acc = T.map(() => []), mapsN = new Array(n).fill(0), rw = new Array(n).fill(0), rt = new Array(n).fill(0);
     let pairs = 0; const totalPairs = n * (n - 1) / 2;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       let w = 0; const li = [], lj = [];
       for (let k = 0; k < M; k++) {
-        const r = sim.simulateMap(T[i], T[j], { map: pool[k % pool.length], startAtk: k % 2 });
-        if (r.winner === 0) w++; li.push(...r.box[0]); lj.push(...r.box[1]);
+        const mp = pool[k % pool.length], r = sim.simulateMap(T[i], T[j], { map: mp, startAtk: k % 2 });
+        if (r.winner === 0) w++;
+        [i, j].forEach((t, s) => { const c = mw[t][mp] = mw[t][mp] || [0, 0]; c[1]++; if (r.winner === s) c[0]++; }); li.push(...r.box[0]); lj.push(...r.box[1]);
         rw[i] += r.score[0]; rw[j] += r.score[1]; rt[i] += r.score[0] + r.score[1]; rt[j] += r.score[0] + r.score[1];
       }
       pm[i][j] = w / M; pm[j][i] = 1 - w / M; mapsN[i] += M; mapsN[j] += M;
@@ -495,7 +496,7 @@ async function runSeason() {
       }
       if (run % 2000 === 1999) { bar.style.width = (85 + 15 * run / LEAGUE_RUNS) + "%"; await frame(); }
     }
-    LAST = { L, T, keys, n, M, bo, games, poK, years, seed, pm, acc, mapsN, rw, rt, place, wins, po, champ, fin, runs: LEAGUE_RUNS };
+    LAST = { L, T, keys, n, M, bo, games, poK, years, seed, pm, mw, acc, mapsN, rw, rt, place, wins, po, champ, fin, runs: LEAGUE_RUNS };
     /* the next three seasons: rosters aged 1, 2, 3 more years (same rosters, no transfers), fewer maps per pair */
     const FM = Math.max(50, Math.round(M / 2)), FR = 5000, avgRtOf = (k, y) => { const ps = rosterOf(k).filter(Boolean).map(id => P.get(id)); return avg(ps.map(p => projRt(p, y)).concat(new Array(5 - ps.length).fill(STANDIN_RT()))); };
     const fut = { years: [0, 1, 2, 3].map(d => BASE_YEAR + years + d), M: FM, runs: FR, place: T.map(() => []), rt: T.map(() => []), acs: T.map(() => []) };
@@ -556,6 +557,7 @@ function renderFocus(ci) {
   }).join("") + '</div><div class="muted" style="margin-top:8px">세로선은 50%. 막대에 마우스를 올리면 Bo' + R.bo + " 시리즈 승률이 나옵니다.</div>";
   $("sz-box-note").textContent = T[ci].name + ", " + R.mapsN[ci].toLocaleString() + "맵 평균 (" + yr + " 시즌 레이팅 기준)";
   boxTable($("sz-box"), R.acc[ci], T[ci], R.mapsN[ci], true);
+  $("sz-coach").innerHTML = seasonCoach(ci);
   projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
   renderFuture(ci);
 }
@@ -1169,6 +1171,71 @@ function renderDetail(el, D, TT, dims, ctx) {
    on this page: map win rates (pick/ban), attack and defence round rates (side choice), the comp of each map (agents
    well below the player's best, missing info/entry/main smoke by the role split, a lone duelist who is not 1st line),
    players' simulated rating against their real rating, single-map ACS swing, the opponent's best player. */
+/* season scouting notes for team ci: standing, maps, opponents, comps, players, the next three seasons */
+function seasonCoach(ci) {
+  const R = LAST, { T, n, runs, poK } = R, A = T[ci], N = [], add = (cls, tag, txt) => N.push({ cls, tag, txt }), b = x => "<b>" + esc(x) + "</b>";
+  const ap = R.place[ci].reduce((a, c, k) => a + c * (k + 1), 0) / runs, po = R.po[ci] / runs, ch = R.champ[ci] / runs, mp = avg(R.pm[ci].filter((_, j) => j !== ci));
+  add(ap <= n / 3 ? "good" : ap > 2 * n / 3 ? "bad" : "warn", "총평", b(A.name) + ": 예상 순위 " + b(ap.toFixed(1) + "위") + " / " + n + "팀, 맵 승률 " + b(pct(mp)) +
+    (poK >= 2 ? ", 플레이오프 진출 " + pct(po) + ", 우승 " + pct(ch) : "") + (ap <= n / 3 ? ". 우승 경쟁권입니다." : ap > 2 * n / 3 ? ". 하위권입니다. 로스터 보강이 필요합니다." : ". 중위권입니다."));
+  if (poK >= 2 && poK < n) {
+    if (po >= 0.35 && po <= 0.65) add("warn", "플레이오프", "진출 확률 " + b(pct(po)) + "로 경계선에 있습니다. " + poK + "위 근처 팀과의 맞대결이 순위를 가릅니다.");
+    else if (po > 0.9 && ch < 0.25) add("info", "플레이오프", "진출은 " + pct(po) + "로 거의 확정이지만 우승은 " + pct(ch) + ". 상위 팀 상대 맵 승률을 올려야 합니다.");
+  }
+  const M = Object.entries(R.mw[ci] || {}).map(([map, c]) => ({ map, wr: c[0] / c[1] })).sort((x, y) => y.wr - x.wr);
+  if (M.length > 1) {
+    const picks = M.filter(m => m.wr >= 0.5).slice(0, 2), ban = M[M.length - 1];
+    if (picks.length) add("good", "맵 픽", "먼저 고를 맵: " + picks.map(m => b(m.map) + " " + pct(m.wr)).join(", "));
+    else add("bad", "맵 픽", "50%를 넘는 맵이 없습니다. 그나마 " + b(M[0].map) + " " + pct(M[0].wr) + "가 가장 낫습니다.");
+    if (ban.wr < mp - 0.02 && ban.wr >= 0.5) add("info", "맵 밴", "모든 맵이 50% 이상입니다. 상대적으로 약한 " + b(ban.map) + " " + pct(ban.wr) + "가 밴 1순위입니다.");
+    else if (ban.wr < mp - 0.02) add("bad", "맵 밴", "뺄 맵: " + b(ban.map) + " " + pct(ban.wr) + (M.length > 2 && M[M.length - 2].wr < mp - 0.04 ? ", 다음으로 약한 맵 " + b(M[M.length - 2].map) + " " + pct(M[M.length - 2].wr) : ""));
+  }
+  const o = T.map((t, j) => ({ name: t.name, wr: R.pm[ci][j] })).filter((_, j) => j !== ci).sort((x, y) => x.wr - y.wr);
+  if (o.length > 1) {
+    add("warn", "상대", "가장 까다로운 상대 " + b(o[0].name) + " " + pct(o[0].wr) + ", 가장 쉬운 상대 " + b(o[o.length - 1].name) + " " + pct(o[o.length - 1].wr) + ".");
+    const up = o.filter(x => x.wr < 0.5).length; if (up) add("info", "상대", "맵 승률 50% 아래인 상대 " + b(up + "팀") + ": " + o.filter(x => x.wr < 0.5).slice(0, 4).map(x => esc(x.name)).join(", ") + (up > 4 ? " 외" : "") + ".");
+  }
+  compNotes(A, M, M, add, b);
+  const rows = R.acc[ci].map(L => { const real = SR(P.get(L.id)); return { L, real: real ? real.r : null }; });
+  if (rows.length) {
+    const mvp = rows.slice().sort((x, y) => y.L.rating - x.L.rating)[0];
+    add("star", "에이스", b(mvp.L.name) + " 시즌 평균 레이팅 " + b(fx(mvp.L.rating, 2)) + ", ACS " + mvp.L.acs + ". 이 선수에게 자원과 유리한 각을 몰아 주세요.");
+    const low = rows.filter(x => x !== mvp && x.real != null && x.L.rating < x.real - 0.06).sort((x, y) => (x.L.rating - x.real) - (y.L.rating - y.real))[0];
+    if (low) add("bad", "부진", b(low.L.name) + " 레이팅 " + fx(low.L.rating, 2) + " (실제 기록 " + fx(low.real, 2) + "). 이 리그 상대들에게 고전합니다. 요원이나 역할 조정을 검토하세요.");
+    const hi = rows.filter(x => x !== mvp && x.real != null && x.L.rating > x.real + 0.06).sort((x, y) => (y.L.rating - y.real) - (x.L.rating - x.real))[0];
+    if (hi) add("good", "상승세", b(hi.L.name) + " 레이팅 " + fx(hi.L.rating, 2) + " (실제 기록 " + fx(hi.real, 2) + "). 이 리그에서 기록보다 잘 통합니다.");
+  }
+  const F = R.fut;
+  if (F) {
+    const pl = F.place[ci], rt = F.rt[ci], dp = pl[pl.length - 1] - pl[0], dr = rt[rt.length - 1] - rt[0], y1 = F.years[F.years.length - 1];
+    const ages = rosterOf(R.keys[ci]).filter(Boolean).map(id => P.get(id)).filter(p => hasAge(p)).map(p => ({ p, d: projRt(p, R.years + 3) - projRt(p, R.years) })).sort((x, y) => x.d - y.d);
+    add(dp <= -0.5 ? "good" : dp >= 0.5 ? "bad" : "info", "앞으로 3년", y1 + " 시즌 예상 순위 " + b(pl[pl.length - 1].toFixed(1) + "위") + " (" + (dp >= 0 ? "+" : "") + dp.toFixed(1) + "), 평균 레이팅 " + sgn(dr, 3) +
+      (dp >= 0.5 ? ". 로스터를 그대로 두면 순위가 내려갑니다." : dp <= -0.5 ? ". 선수들이 성장하면서 순위가 오릅니다." : ". 순위는 지금 수준을 유지합니다."));
+    if (ages.length && ages[0].d < -0.02) add("warn", "세대 교체", b(ages[0].p.name) + "(만 " + ageOf(ages[0].p) + "세) 3년 뒤 레이팅 " + sgn(ages[0].d, 3) + ". 대체 선수를 미리 찾아 두세요.");
+  }
+  return '<div class="card coach"><div class="card-h"><h3>종합 요약</h3><span class="muted">이번 시즌 측정 숫자로 본 스카우팅 노트</span></div>' +
+    N.map(x => '<div class="cnote ' + x.cls + '"><span class="ctag">' + esc(x.tag) + "</span><span>" + x.txt + "</span></div>").join("") + "</div>";
+}
+/* comp notes for team A over its maps: empty roles, a lone duelist who is not a 1st-line one, low-proficiency picks */
+function compNotes(A, maps, M, add, b) {
+  const seen = new Set(), weak = new Set(M.filter(m => m.wr < 0.5).map(m => m.map));
+  let nc = 0; const add0 = add; add = (c, t, x) => { nc++; add0(c, t, x); };
+  maps.forEach(m => {
+    const c = A.compMap[m.map] || A.compBase, ags = A.pl.map(p => c[p.id]);
+    if (ags.some(a => a == null || !AG[a])) return;
+    const R = roleFit(ags), miss = [];
+    if (R.info < 0.5) miss.push("정보 획득(소바, 페이드, 사이퍼, 킬조이)");
+    if (R.entry < 0.5) miss.push("진입(1선 타격대, 브리치, 케이/오)");
+    if (R.smoke === "sub") miss.push("메인 연막(오멘, 아스트라, 브림스톤, 클로브, 믹스)");
+    if (miss.length && !seen.has("r" + miss.join())) { seen.add("r" + miss.join()); add("comp", "조합", b(m.map) + " 조합의 빈 역할: " + miss.join(", ")); }
+    const duel = ags.filter(a => AG[a].role === "duelist");
+    if (duel.length === 1 && subOf(duel[0]) !== "1선" && !seen.has("d" + duel[0])) { seen.add("d" + duel[0]); add("comp", "조합", b(m.map) + "의 유일한 타격대: " + b(AG[duel[0]].ko) + "(" + subOf(duel[0]) + "). 1선 타격대(제트, 레이즈, 네온, 웨이레이, 허시)로 진입을 맡기는 편이 낫습니다."); }
+    A.pl.forEach(p => {
+      const a = c[p.id], pr = p.prof[a] || 0, used = new Set(ags), best = AG.map((_, i) => i).filter(i => !used.has(i)).sort((x, y) => (p.prof[y] || 0) - (p.prof[x] || 0))[0];
+      if (pr < 65 && best != null && (p.prof[best] || 0) >= pr + 12 && !seen.has(p.id + ":" + a)) { seen.add(p.id + ":" + a); add("comp", "조합 변경", b(p.name) + ": " + b(AG[a].ko) + " 숙련도 " + pr + ". 비어 있는 요원 중 " + b(AG[best].ko) + "(" + (p.prof[best] || 0) + ") 숙련도가 더 높습니다" + (weak.has(m.map) ? " (" + esc(m.map) + ": 지는 맵이라 바꿔 볼 만함)." : ".")); }
+    });
+  });
+  if (weak.size && !nc) add("comp", "조합", "지는 맵: " + [...weak].map(esc).join(", ") + ". 스크림 탭의 조합 추천으로 대안을 찾아 보세요.");
+}
 function coachCard(ctx, D, TT) {
   const A = TT[0], N = [], add = (cls, tag, txt) => N.push({ cls, tag, txt }), b = x => "<b>" + esc(x) + "</b>";
   const M = ctx.maps.slice().sort((x, y) => y.wr - x.wr), tw = avg(ctx.maps.map(m => m.wr));
@@ -1187,24 +1254,7 @@ function coachCard(ctx, D, TT) {
     const o = ctx.opps.slice().sort((x, y) => x.wr - y.wr);
     add("warn", "상대", "가장 까다로운 상대 " + b(o[0].name) + " " + pct(o[0].wr) + ", 가장 쉬운 상대 " + b(o[o.length - 1].name) + " " + pct(o[o.length - 1].wr) + ".");
   }
-  /* comps, map by map (team A) */
-  const seen = new Set(), weak = new Set(M.filter(m => m.wr < 0.5).map(m => m.map));
-  ctx.maps.forEach(m => {
-    const c = A.compMap[m.map] || A.compBase, ags = A.pl.map(p => c[p.id]);
-    if (ags.some(a => a == null || !AG[a])) return;
-    const R = roleFit(ags), miss = [];
-    if (R.info < 0.5) miss.push("정보 획득(소바, 페이드, 사이퍼, 킬조이)");
-    if (R.entry < 0.5) miss.push("진입(1선 타격대, 브리치, 케이/오)");
-    if (R.smoke === "sub") miss.push("메인 연막(오멘, 아스트라, 브림스톤, 클로브, 믹스)");
-    if (miss.length && !seen.has("r" + miss.join())) { seen.add("r" + miss.join()); add("comp", "조합", b(m.map) + " 조합의 빈 역할: " + miss.join(", ")); }
-    const duel = ags.filter(a => AG[a].role === "duelist");
-    if (duel.length === 1 && subOf(duel[0]) !== "1선" && !seen.has("d" + duel[0])) { seen.add("d" + duel[0]); add("comp", "조합", b(m.map) + "의 유일한 타격대: " + b(AG[duel[0]].ko) + "(" + subOf(duel[0]) + "). 1선 타격대(제트, 레이즈, 네온, 웨이레이, 허시)로 진입을 맡기는 편이 낫습니다."); }
-    A.pl.forEach(p => {
-      const a = c[p.id], pr = p.prof[a] || 0, used = new Set(ags), best = AG.map((_, i) => i).filter(i => !used.has(i)).sort((x, y) => (p.prof[y] || 0) - (p.prof[x] || 0))[0];
-      if (pr < 65 && best != null && (p.prof[best] || 0) >= pr + 12 && !seen.has(p.id + ":" + a)) { seen.add(p.id + ":" + a); add("comp", "조합 변경", b(p.name) + ": " + b(AG[a].ko) + " 숙련도 " + pr + ". 비어 있는 요원 중 " + b(AG[best].ko) + "(" + (p.prof[best] || 0) + ") 숙련도가 더 높습니다" + (weak.has(m.map) ? " (" + esc(m.map) + ": 지는 맵이라 바꿔 볼 만함)." : ".")); }
-    });
-  });
-  if (weak.size && !N.some(n => n.cls === "comp")) add("comp", "조합", "지는 맵: " + [...weak].map(esc).join(", ") + ". 스크림 탭의 조합 추천으로 대안을 찾아 보세요.");
+  compNotes(A, ctx.maps, M, add, b);
   /* players */
   const rows = A.pl.map(p => { const t = D.total(0, p.id); if (!t) return null; const r = avg(t.s.r), acs = avg(t.s.acs), sd = Math.sqrt(avg(t.s.acs.map(v => (v - acs) ** 2))), real = SR(P.get(p.id)); return { p, r, cv: sd / acs, real: real ? real.r : null }; }).filter(Boolean);
   if (rows.length) {
