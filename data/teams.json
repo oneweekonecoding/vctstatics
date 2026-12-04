@@ -1,0 +1,903 @@
+[
+ {
+  "key": "100t",
+  "name": "100 Thieves",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 2 우승 (결승 LOUD 3-2)",
+   "Esports World Cup 2026 우승",
+   "Champions 2026 3위"
+  ],
+  "intro": "2017년 창단한 북미 구단으로, 2020년 VALORANT 출범과 함께 리그에 뛰어든 원년 멤버다. 2026 시즌 초반은 험난했다. 킥오프 개막전에서 G2에 1-2로 지며 미들 브래킷으로 밀렸고, Stage 1 플레이오프에서도 G2에 0-2로 막혀 마스터스 두 대회를 모두 TV로 지켜봐야 했다. 반전은 여름에 시작됐다. Asuna와 Cryocells의 화력, bang의 컨트롤, vora의 오더가 맞물리면서 Esports World Cup 우승을 차지했고, 곧바로 Stage 2 결승에서 LOUD와 5세트 혈전 끝에 3-2로 이겨 미주 정상에 올랐다. 시즌 피날레인 챔피언스 상하이에서도 3위에 오르며 2026 후반기 미주에서 가장 뜨거운 팀으로 마감했다. 2027-28 파트너 지위를 지켜 안정적인 지원 속에서 새 시즌을 맞는다.",
+  "sintro": "2026 시즌 후반 가장 뜨거웠던 미주 팀. Stage 1 4위로 마스터스 두 대회를 모두 놓쳤지만, EWC 우승에 이어 상파울루에서 LOUD를 꺾고 Stage 2 트로피까지 들었다.",
+  "roster": [
+   "Asuna",
+   "bang",
+   "Cryocells",
+   "vora",
+   "Timotino"
+  ]
+ },
+ {
+  "key": "c9",
+  "name": "Cloud9",
+  "region": "AM",
+  "partner": false,
+  "results": [
+   "Stage 2 13-16위 (플레이인 탈락)"
+  ],
+  "intro": "북미 e스포츠를 대표하는 이름 중 하나로, VALORANT에서도 리그 출범 이전부터 꾸준히 로스터를 운영해 왔다. 2026 킥오프에서는 LEVIATAN을 2-0으로 잡는 등 저력을 보였지만, 중요한 순간마다 G2와 NRG 같은 상위권 팀의 벽을 넘지 못했다. 시즌 마지막 무대인 Stage 2에서는 플레이인 단계에서 탈락해 13-16위로 시즌을 마쳤다. 결국 2027-2028 파트너 팀 명단에서 빠지면서, 구단은 지원금 없이 오픈 예선부터 다시 올라와야 하는 처지가 됐다. 브랜드 인지도와 팬층은 여전히 탄탄해서 반등의 발판은 남아 있다.",
+  "sintro": "북미 전통 명문이지만 2026년은 플레이인에서 시즌을 마감했다. 2027-2028 파트너 팀 명단에서 빠졌다.",
+  "roster": [
+   "Zellsis",
+   "FireBallOps",
+   "v1c",
+   "OXY",
+   "Jackk"
+  ]
+ },
+ {
+  "key": "eg",
+  "name": "Evil Geniuses",
+  "region": "AM",
+  "partner": false,
+  "results": [
+   "Stage 2 7-8위"
+  ],
+  "intro": "2023 챔피언스 로스앤젤레스에서 Paper Rex를 꺾고 월드 챔피언에 오른, 북미 VALORANT 역사에서 가장 극적인 우승 서사를 가진 구단이다. 이후 핵심 선수들이 흩어지며 하락세를 겪었고, 2026 킥오프에서는 LOUD를 2-0으로 잡는 이변을 만들었지만 결국 시즌 내내 중위권을 오갔다. Stage 2에서는 플레이인을 뚫고 플레이오프 무대까지 올라 7-8위를 기록했다. 2027-28 파트너 팀에는 선정되지 않아, 다시 한 번 언더독으로서 챌린저스 무대부터 정상을 노려야 한다.",
+  "sintro": "2023 챔피언스 우승팀. 2026 Stage 2에서는 플레이인을 뚫고 플레이오프까지 올라 7-8위를 기록했다. 2027 파트너 팀에는 선정되지 않았다.",
+  "roster": [
+   "supamen",
+   "Paincakes",
+   "dgzin",
+   "zerona",
+   "bao"
+  ]
+ },
+ {
+  "key": "furia",
+  "name": "FURIA",
+  "region": "AM",
+  "partner": false,
+  "results": [
+   "Stage 2 7-8위"
+  ],
+  "intro": "CS로 이름을 알린 브라질 명문 구단으로, VALORANT에서는 늘 '다크호스' 이미지가 강했다. 2026 킥오프에서 Sentinels를 꺾는 개막전 이변으로 시즌을 시작했고, 상위 브래킷 결승에서 MIBR를 3-2로 잡아내며 마스터스 산티아고 티켓을 따냈다. 이후 리그에서는 기복이 있었지만 Stage 2 플레이인에서 G2를 탈락시키며 플레이오프까지 올라가 7-8위로 마감했다. 강한 개인 기량과 브라질 특유의 공격적인 템포가 무기다. 다만 2027-28 파트너 팀 명단에는 들지 못했다.",
+  "sintro": "브라질 팀. Stage 2에서 G2를 플레이인에서 잡아내며 플레이오프에 올랐다. 2027 파트너 팀 명단에는 없다.",
+  "roster": [
+   "C0M",
+   "koalanoob",
+   "artzin",
+   "Shyy",
+   "basic"
+  ]
+ },
+ {
+  "key": "kru",
+  "name": "KRU Esports",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 2 9-10위 (플레이인 탈락)"
+  ],
+  "intro": "아르헨티나 기반의 라틴 아메리카 대표 구단. 2021 챔피언스에서 4강에 오르며 남미 VALORANT의 가능성을 세계에 처음 알린 팀이다. 스페인어권 선수들을 중심으로 꾸준히 로스터를 꾸려 왔고, 2026 Stage 1에서는 상위 브래킷 4강까지 올라 G2와 맞붙기도 했다. Stage 2는 플레이인에서 끝나 9-10위에 머물렀지만, 2027-2028 파트너 팀 자리는 지켜 내며 리그 잔류를 확정했다. 중남미 팬들의 응원 열기는 리그 최고 수준이다.",
+  "sintro": "아르헨티나 기반 라틴 아메리카 팀. 2026은 플레이인에서 끝났지만 2027-2028 파트너 팀 자리는 지켰다.",
+  "roster": [
+   "saadhak",
+   "mwzera",
+   "Less",
+   "heat",
+   "Dantedeu5"
+  ]
+ },
+ {
+  "key": "lev",
+  "name": "LEVIATAN",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Masters London 2026 우승 (결승 Paper Rex 3-2)",
+   "Stage 1 준우승",
+   "Stage 2 5-6위"
+  ],
+  "intro": "아르헨티나에 뿌리를 둔 중남미 구단. 2024 미주 Stage 2 우승과 챔피언스 3위로 단숨에 강호 반열에 올랐다. 2026 시즌에는 kiNgg를 중심으로 한 안정적인 운영이 빛났다. Stage 1에서 FURIA와 MIBR를 연파하고 결승까지 올라 G2에 3-2로 아깝게 졌지만, 그 기세를 마스터스 런던으로 이어 결승에서 Paper Rex를 5세트 끝에 꺾고 팀 역사상 첫 국제 트로피를 들었다. Stage 2에서는 LOUD에 막혀 챔피언스 티켓을 놓친 것이 유일한 아쉬움이다. 2027-28 파트너 지위도 지켰다.",
+  "sintro": "2026 마스터스 런던 챔피언. 결승에서 Paper Rex를 상대로 5세트 접전 끝에 팀 역사상 첫 국제대회 트로피를 따냈다.",
+  "roster": [
+   "kiNgg",
+   "blowz",
+   "Sato",
+   "spike",
+   "Neon"
+  ]
+ },
+ {
+  "key": "loud",
+  "name": "LOUD",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Champions 2026 우승 (결승 Vitality 3-1)",
+   "Stage 2 준우승"
+  ],
+  "intro": "브라질 VALORANT의 상징. 2022 챔피언스 이스탄불 우승으로 남미 최초의 월드 챔피언이 됐고, 2026 챔피언스 상하이에서 다시 정상에 서며 사상 첫 챔피언스 2회 우승 구단이 됐다. 시즌 출발은 좋지 않았다. 킥오프 개막전 패배 뒤 EG에 0-2로 지며 일찍 탈락했고, Stage 1에서도 하위 브래킷에서 100 Thieves에 막혔다. 그러나 Stage 2에서 G2를 2-0으로 정리하고 결승까지 올라 챔피언스 직행권을 따냈고, 상하이에서는 그룹 스테이지에서 한 번 졌던 Vitality에게 결승에서 3-1로 설욕했다. erde와 lukxo가 큰 무대마다 결정적인 장면을 만들었다.",
+  "sintro": "2026 월드 챔피언. 그룹 스테이지에서 Vitality에게 한 번 졌지만 결승에서 3-1로 갚아주며 사상 첫 챔피언스 2회 우승 구단이 됐다.",
+  "roster": [
+   "Darker",
+   "DaviH",
+   "lukxo",
+   "erde",
+   "tkzin"
+  ]
+ },
+ {
+  "key": "mibr",
+  "name": "MIBR",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 2 5-6위"
+  ],
+  "intro": "브라질의 전통 명가. aspas와 zekken 같은 스타급 선수를 앞세운 '스타 군단'으로 불린다. 2026 킥오프에서는 상위 브래킷 결승에서 FURIA에 2-3으로, 미들 결승에서 G2에 0-3으로 져 아쉽게 산티아고행을 놓쳤다. Stage 1 플레이오프에서는 LEVIATAN에 1-2로 패했다. Stage 2에서는 플레이인을 1위로 통과해 플레이오프 5-6위를 기록했다. 개인 기량은 리그 최정상급이지만, 큰 경기에서 마지막 한 걸음을 넘는 것이 숙제다. 2027-28 파트너 자리를 지켰다.",
+  "sintro": "aspas, zekken을 앞세운 스타 군단. 플레이인을 1위로 통과해 플레이오프에 진출했다.",
+  "roster": [
+   "tex",
+   "zekken",
+   "Mazino",
+   "aspas",
+   "Verno"
+  ]
+ },
+ {
+  "key": "nrg",
+  "name": "NRG",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 2 3위",
+   "Champions 2026 5-6위"
+  ],
+  "intro": "2025 챔피언스에서 월드 챔피언에 오른 북미 구단. 우승 코어를 그대로 유지한 채 2026 시즌을 맞았다. 킥오프 개막전에서 Cloud9을 Pearl 13-2로 압도하며 우승 후보다운 모습을 보였고, 시즌 내내 상위권을 지켰다. Stage 2에서 3위에 올랐고, 챔피언십 포인트로 챔피언스 상하이 무대를 밟아 5-6위로 마감했다. 전술 완성도와 안정감이 최대 강점으로 꼽힌다.",
+  "sintro": "2025 챔피언스 우승 코어를 그대로 유지한 팀. 챔피언십 포인트로 챔피언스에 진출했다.",
+  "roster": [
+   "brawk",
+   "mada",
+   "skuba",
+   "Ethan",
+   "keiko"
+  ]
+ },
+ {
+  "key": "sen",
+  "name": "Sentinels",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 2 11-12위 (플레이인 탈락)"
+  ],
+  "intro": "북미에서 가장 큰 팬덤을 가진 구단. 2021 마스터스 레이캬비크와 2024 마스터스 마드리드에서 국제 대회 트로피를 들었다. 2026 시즌은 순탄치 않았다. 킥오프 개막전에서 FURIA에 덜미를 잡혔고, Stage 2 플레이인에서도 KRU에 0-2로 지며 11-12위로 일찍 시즌을 끝냈다. 그래도 북미 리그 최고의 흥행 카드라는 위상은 여전하다. 2027-28 파트너 지위를 지켜 대대적인 개편과 반등을 준비하고 있다.",
+  "sintro": "북미 최고 인기 구단. 2026은 플레이인에서 KRU에게 0-2로 지며 일찍 마무리했다.",
+  "roster": [
+   "johnqt",
+   "JonahP",
+   "cortezia",
+   "Reduxx",
+   "Jerrwin"
+  ]
+ },
+ {
+  "key": "g2",
+  "name": "G2 Esports",
+  "region": "AM",
+  "partner": true,
+  "results": [
+   "Stage 1 우승 (결승 LEVIATAN 3-2)",
+   "Stage 2 4위",
+   "Champions 2026 4위"
+  ],
+  "intro": "2024년부터 핵심 선수 구성이 거의 바뀌지 않은 북미의 대표적인 안정형 팀. leaf, trent, valyn, jawgemo, BABYBAY로 이어지는 라인업은 리그에서 가장 손발이 잘 맞는 팀으로 평가받는다. 2026 킥오프에서 미들 결승 MIBR전 3-0 완승으로 산티아고 티켓을 땄고, Stage 1에서는 결승에서 LEVIATAN을 5세트 끝에 꺾고 미주 통산 4번째 타이틀을 차지했다. 100 Thieves를 상대로 5연속 시리즈 승리를 거두는 등 맞대결에서도 강했다. Stage 2 4위, 챔피언스 4위로 한 해를 마쳤다.",
+  "sintro": "2024년부터 핵심이 거의 바뀌지 않은 안정형 팀. Stage 1 우승으로 미주 4번째 타이틀을 챙겼고 챔피언스 4위로 마감했다.",
+  "roster": [
+   "BABYBAY",
+   "valyn",
+   "jawgemo",
+   "leaf",
+   "trent"
+  ]
+ },
+ {
+  "key": "envy",
+  "name": "ENVY",
+  "region": "AM",
+  "partner": false,
+  "results": [
+   "Stage 2 9-10위 (플레이인 탈락)"
+  ],
+  "intro": "북미 e스포츠의 오래된 브랜드가 VALORANT 무대로 돌아온 팀. 2026 시즌에는 중하위권을 오갔고, 킥오프에서는 KRU를 꺾는 등 간간이 이변을 만들었다. Stage 2 플레이인에서는 Sentinels를 2-0으로 꺾는 성과를 냈지만 MIBR에 막혀 9-10위로 시즌을 마쳤다. 2027-28 파트너 팀에서 빠지며 다음 시즌을 챌린저스에서 시작한다.",
+  "sintro": "플레이인에서 Sentinels를 2-0으로 꺾었지만 MIBR에 막혔다. 2027 파트너 팀에서 빠졌다.",
+  "roster": [
+   "Rossy",
+   "keznit",
+   "GLYPH",
+   "Demon1",
+   "Eggsterr",
+   "nightz"
+  ]
+ },
+ {
+  "key": "bbl",
+  "name": "BBL Esports",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 2 5-6위"
+  ],
+  "intro": "튀르키예를 대표하는 e스포츠 구단 중 하나. 튀르키예 VALORANT 씬의 열기를 VCT EMEA로 옮겨 온 팀이다. 홈 팬들의 응원이 뜨겁기로 유명하다. 2026 Stage 2에서 플레이오프에 진출해 5-6위를 기록했지만, 챔피언스 티켓에는 한 끗이 모자랐다. 2027-28 파트너 지위를 지켰고, 튀르키예 챌린저스에서 키워 온 유망주들을 바탕으로 한 단계 도약을 노린다.",
+  "sintro": "튀르키예 팀. Stage 2 플레이오프에 진출했지만 챔피언스 티켓에는 닿지 못했다.",
+  "roster": [
+   "Rose",
+   "Crewen",
+   "Loita",
+   "Lar0k",
+   "lovers rock"
+  ]
+ },
+ {
+  "key": "fnc",
+  "name": "FNATIC",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "VALORANT EMEA의 상징과도 같은 명문. 2023년 LOCK//IN과 마스터스 도쿄를 연달아 제패하며 EMEA 최다 우승 경력을 쌓았다. 하지만 2026은 구단 역사상 가장 힘든 해였다. Stage 1에서는 리그 선두권을 달렸지만, Stage 2에서는 Team Heretics에 0-13으로 한 맵을 내주는 등 기복이 컸고, 결국 플레이인에서 챌린저스 팀 Joblife에 져 탈락했다. 그 결과 2026 챔피언스는 Fnatic이 없는 첫 챔피언스로 기록됐다. 파트너 자리는 유지해 명예 회복을 준비 중이다.",
+  "sintro": "EMEA 최다 우승 경력의 명문. 2026 챔피언스는 Fnatic이 없는 첫 챔피언스가 됐다.",
+  "roster": [
+   "crashies",
+   "Boaster",
+   "Cloud",
+   "kaajak",
+   "Alfajer"
+  ]
+ },
+ {
+  "key": "fut",
+  "name": "FUT Esports",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Masters London 5-6위",
+   "Stage 2 3위",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "튀르키예 구단으로, 2026년에도 전원 튀르키예 선수로 로스터를 꾸린 보기 드문 팀이다. 같은 언어를 쓰는 다섯 명의 호흡이 최대 무기다. 오프시즌 로스터를 일찍 확정해 시즌을 안정적으로 준비했다. 마스터스 런던 5-6위, Stage 2 3위를 기록하며 EMEA 챔피언십 포인트 1위(18점)로 챔피언스 상하이에 진출했지만, 상하이에서는 그룹 스테이지를 넘지 못했다. 2027-28 파트너 지위를 유지했다.",
+  "sintro": "전원 튀르키예 선수로 구성. 런던 5-6위와 Stage 2 3위로 EMEA 포인트 1위를 차지해 챔피언스에 갔다.",
+  "roster": [
+   "sociablEE",
+   "yetujey",
+   "xeus",
+   "KROSTALY",
+   "s0pp"
+  ]
+ },
+ {
+  "key": "gx",
+  "name": "GIANTX",
+  "region": "EM",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "스페인 기반의 유럽 구단. 2025 Stage 2 하위 브래킷 결승에서 BBL을 꺾고 챔피언스 무대를 밟은 경험이 있다. 2026 Stage 1에서는 PCIFIC과 BBL을 잡으며 중위권을 지켰지만 Stage 2 플레이인에서 탈락했다. 2027 파트너 팀 명단에서 빠진 EMEA 팀 중 하나로, 다음 시즌은 챌린저스에서 다시 출발한다.",
+  "sintro": "2027 파트너 팀 명단에서 빠진 EMEA 팀 중 하나.",
+  "roster": [
+   "Jesse",
+   "neT",
+   "Flickless",
+   "ara",
+   "westside"
+  ]
+ },
+ {
+  "key": "kc",
+  "name": "Karmine Corp",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 2 우승 (결승 Team Liquid 3-1)",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "프랑스 최대의 팬덤을 자랑하는 구단. 팬들은 스스로를 '블루 월(Blue Wall)'이라 부른다. 2026 시즌은 롤러코스터였다. 베를린 킥오프에서 단 1승에 그쳤고, Stage 1에서는 조별리그 0승 5패라는 최악의 성적을 냈다. 그러나 Stage 2에서 완전히 다른 팀이 됐다. FUT Esports를 2-0으로 꺾고 챔피언스 직행권을 먼저 확보했고, 바르셀로나 인근 바달로나에서 열린 결승에서 Team Liquid를 3-1로 꺾으며 창단 첫 VCT 트로피를 들었다. 챔피언스 상하이에서는 그룹 스테이지에서 탈락했다.",
+  "sintro": "프랑스 최대 인기 구단. Stage 2에서 창단 첫 VCT 트로피를 들었다.",
+  "roster": [
+   "SUYGETSU",
+   "Avez",
+   "dos9",
+   "LewN",
+   "N4RRATE"
+  ]
+ },
+ {
+  "key": "pcf",
+  "name": "PCIFIC Esports",
+  "region": "EM",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "튀르키예 챌린저스 무대에서 성장한 구단으로, 2026 시즌 VCT EMEA에 새로 합류했다. 첫 시즌인 만큼 1부 리그의 벽은 높았다. Stage 1에서 BBL과 GIANTX에 연달아 패했고, Stage 2에서도 플레이인에서 탈락했다. 2027 파트너 팀에는 선정되지 않아 1년 만에 챌린저스로 돌아가게 됐다. 그래도 튀르키예 2부에서 키운 선수들이 1부 경험을 쌓은 것은 성과로 남았다.",
+  "sintro": "2026 시즌에 새로 꾸려진 팀. 2027 파트너 팀에는 선정되지 않았다.",
+  "roster": [
+   "al0rante",
+   "qpert",
+   "waddle",
+   "seven",
+   "NINJA"
+  ]
+ },
+ {
+  "key": "navi",
+  "name": "Natus Vincere",
+  "region": "EM",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "CS에서 전설적인 위상을 가진 우크라이나 구단. VALORANT에서도 2023 LOCK//IN 4강 등 굵직한 성과를 냈다. 2026 킥오프 개막전에서 Karmine Corp를 13-7로 정리하며 기분 좋게 출발했고, Stage 1 조별리그 초반에도 연승을 달렸다. 하지만 이후 FUT, Gentle Mates에 연달아 패하며 기세가 꺾였고, Stage 2 플레이인에서 탈락했다. 2027 파트너 팀 명단에서는 빠졌다.",
+  "sintro": "CS로 유명한 우크라이나 구단. 2027 파트너 팀 명단에서는 빠졌다.",
+  "roster": [
+   "ExiT",
+   "CyvOph",
+   "chloric",
+   "Ruxic",
+   "hiro",
+   "Kolosha"
+  ]
+ },
+ {
+  "key": "th",
+  "name": "Team Heretics",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 1 우승 (결승 Vitality 3-2)",
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "스페인의 명문 구단. 2024 챔피언스 서울에서 준우승을 차지하며 세계 정상급으로 올라섰다. 2026 시즌 출발은 불안했다. 새 선수들과의 호흡 문제로 Stage 1 초반 순위표 하단에 머물렀지만, koshmaras가 레이팅 1.35를 찍은 Karmine Corp전 역전승을 계기로 살아났다. 결국 Stage 1 결승에서 Vitality를 5세트 끝에 꺾고 그토록 원하던 EMEA 트로피를 들었다. 그러나 Stage 2에서 다시 흔들려 플레이인에서 탈락하며 챔피언스를 놓쳤다.",
+  "sintro": "Stage 1에서 드디어 EMEA 트로피를 들었지만 Stage 2에서 무너지며 챔피언스를 놓쳤다.",
+  "roster": [
+   "Boo",
+   "RieNs",
+   "Wo0t",
+   "koshmaras",
+   "benjyfishy"
+  ]
+ },
+ {
+  "key": "tl",
+  "name": "Team Liquid",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 2 준우승",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "세계적인 e스포츠 명문. VALORANT에서도 원년부터 EMEA 상위권을 지켜 온 단골 손님이다. 2026 시즌에는 잠재력 높은 로스터를 갖고도 기복이 컸다는 평가를 받았다. 그래도 Stage 1에서 Karmine Corp와 Team Heretics를 2-0으로 꺾는 등 강팀다운 모습을 보였고, Stage 2에서는 결승까지 올라 챔피언스 직행권을 땄다. 결승에서 Karmine Corp에 1-3으로 져 준우승에 머물렀고, 챔피언스에서는 그룹 스테이지에서 탈락했다.",
+  "sintro": "Stage 2 결승까지 올라 챔피언스 직행권을 땄다.",
+  "roster": [
+   "nAts",
+   "trexx",
+   "Kicks",
+   "kamo",
+   "GSR"
+  ]
+ },
+ {
+  "key": "vit",
+  "name": "Team Vitality",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 1 준우승",
+   "Champions 2026 준우승"
+  ],
+  "intro": "프랑스 명문 구단. 2025 시즌 부진 뒤 Derke, Chronicle 같은 세계 대회 우승 경험을 가진 베테랑들을 모아 판을 새로 짰다. 2026 Stage 1 결승에서 Team Heretics에 2-3으로 아깝게 졌지만, 챔피언십 포인트(14점)로 챔피언스 상하이에 진출했다. 상하이에서는 결승까지 올랐지만 LOUD에 1-3으로 지며 준우승했다. 구단 역대 최고 성적이다.",
+  "sintro": "Derke, Chronicle 등 베테랑이 모인 팀. 챔피언스 2026 준우승으로 구단 역대 최고 성적을 냈다.",
+  "roster": [
+   "Chronicle",
+   "Derke",
+   "PROFEK",
+   "Jamppi",
+   "Sayonara"
+  ]
+ },
+ {
+  "key": "m8",
+  "name": "Gentle Mates",
+  "region": "EM",
+  "partner": true,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "프랑스 구단 Gentle Mates. 2023 Ascension EMEA 우승으로 이름을 알렸고, 2026년 KOI 자리를 이어받아 VCT EMEA로 돌아왔다. 시즌 내내 로스터를 여러 번 바꾸며 해법을 찾았다. Stage 1에서는 Karmine Corp와 NAVI를 잡는 성과도 냈다. 하지만 Stage 2 플레이인에서는 챌린저스 팀 두 곳에 한 맵도 따지 못하고 탈락했다. 2027-28 파트너 자리를 지켜, 폴란드 출신 오더와 북미 출신 선수를 포함한 다국적 로스터로 재도전한다.",
+  "sintro": "2026에 KOI 자리를 받아 VCT EMEA로 복귀했다. 성적은 아쉬웠지만 2027 파트너 자리를 지켰다.",
+  "roster": [
+   "starxo",
+   "H1ber",
+   "marteen",
+   "bipo",
+   "Minny",
+   "Proxh"
+  ]
+ },
+ {
+  "key": "ef",
+  "name": "Eternal Fire",
+  "region": "EM",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "튀르키예 CS 명문 Eternal Fire의 VALORANT 팀. 2026 킥오프에는 ULF Esports라는 이름으로 참가했고, Stage 1부터 Eternal Fire 이름으로 리그를 뛰었다. Stage 1에서 BBL과 Team Vitality를 2-0으로 꺾는 이변을 만들며 존재감을 보였지만, Stage 2 플레이인에서 탈락했다. 2027 파트너 팀에는 이름을 올리지 못했다.",
+  "sintro": "개막 당시 ULF Esports 이름으로 참가한 튀르키예 팀으로, Stage 2에는 Eternal Fire 이름으로 나섰다. 2027 파트너 팀에는 없다.",
+  "roster": [
+   "nekky",
+   "audaz",
+   "Spear",
+   "Favian",
+   "echo"
+  ]
+ },
+ {
+  "key": "dfm",
+  "name": "DetonatioN FocusMe",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "일본 e스포츠의 전통 강호. 2023년 VCT 퍼시픽 출범부터 파트너로 활약하며 일본 팬덤을 이끌어 왔다. 2026 Stage 1에서는 하위 브래킷까지 버텼지만 RRQ에 1-2로 지며 탈락했고, Stage 2에서는 플레이인에서 시즌을 마쳤다. 결국 2027 파트너 명단에서 빠지면서, 일본 팬들에게 충격을 안겼다. 아카데미 팀을 통해 키워 온 일본 신예들의 성장이 다음 과제다.",
+  "sintro": "일본 팀. 2023년부터 파트너로 뛰었지만 2027 명단에서 빠졌다.",
+  "roster": [
+   "Meiy",
+   "Akame",
+   "SSeeS",
+   "Caedye",
+   "yatsuka"
+  ]
+ },
+ {
+  "key": "drx",
+  "name": "KIWOOM DRX",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Stage 2 7-8위"
+  ],
+  "intro": "한국 VALORANT의 개척자 격인 구단. 2022 챔피언스 3위로 한국 팀 최초로 세계 대회 시상대에 올랐다. 2026년에는 키움증권과 손잡고 KIWOOM DRX로 뛰었다. 킥오프에서 미들 브래킷까지 버텼고, Stage 1 플레이오프에서 Nongshim RedForce를 2-1로 잡기도 했다. Stage 2에서는 7-8위를 기록했다. 시즌 뒤 2027 파트너 팀으로 남지 않기로 발표하면서 VCT 퍼시픽 원년 멤버의 한 시대가 마무리됐다.",
+  "sintro": "한국 팀. 2027 파트너 팀으로 남지 않기로 발표했다.",
+  "roster": [
+   "free1ng",
+   "MaKo",
+   "BeYN",
+   "HYUNMIN",
+   "yong"
+  ]
+ },
+ {
+  "key": "gen",
+  "name": "Gen.G",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Stage 2 5-6위"
+  ],
+  "intro": "2024 마스터스 상하이 우승팀. 같은 해 마스터스 마드리드 준우승까지 하며 한국 VALORANT의 전성기를 이끌었다. 2026 시즌은 부진했다. 킥오프에서 T1과 Global Esports에 연달아 지며 일찍 탈락했고, Stage 1 개막전에서도 Global Esports에 덜미를 잡혔다. Stage 2 플레이오프에서는 Nongshim RedForce와 T1에 막혀 5-6위로 마감했다. 그럼에도 2027-28 파트너 팀에 선정돼 반등의 기회를 얻었다.",
+  "sintro": "2024 마스터스 상하이 우승팀. 2026은 부진했지만 2027-2028 파트너 팀에 선정됐다.",
+  "roster": [
+   "Efina",
+   "t3xture",
+   "Ash",
+   "Karon",
+   "Raxcal"
+  ]
+ },
+ {
+  "key": "ge",
+  "name": "Global Esports",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Masters London 첫 승",
+   "Stage 2 우승 (결승 Nongshim 상대)",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "인도 e스포츠를 대표하는 구단. 남아시아 출신 팀으로서 VCT 퍼시픽에 꾸준히 도전해 왔다. 2026년은 구단 역사상 최고의 해였다. Stage 1 개막전에서 Gen.G를 꺾었고, 이어 Paper Rex까지 잡으며 상위 브래킷 결승에 올랐다. 마스터스 런던에서는 첫 국제전 승리를 거뒀다. Stage 2에서는 T1을 3-1로 꺾고 결승에 올라 퍼시픽 정상에 섰다. 그러나 구단이 AI 사업으로 방향을 틀면서 2027 파트너 자리를 받지 않은 것으로 알려져, 우승 직후 로스터 전원이 시장에 나왔다.",
+  "sintro": "인도 팀. Stage 2에서 퍼시픽을 제패했지만, 구단이 AI 사업으로 방향을 틀면서 2027 파트너 자리를 받지 않은 것으로 알려졌다.",
+  "roster": [
+   "Autumn",
+   "UdoTan",
+   "Kr1stal",
+   "xavi8k",
+   "PatMen"
+  ]
+ },
+ {
+  "key": "prx",
+  "name": "Paper Rex",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Masters Santiago 준우승",
+   "Stage 1 우승",
+   "Masters London 준우승",
+   "Champions 2026 7-8위"
+  ],
+  "intro": "싱가포르의 퍼시픽 강호. 예측 불가능한 공격 템포와 독특한 요원 조합으로 '가장 재미있는 팀'이라는 별명을 얻었다. 2023 챔피언스 준우승, 2025 마스터스 토론토 우승을 차지했다. 2026에는 마스터스 산티아고 결승에서 Nongshim RedForce에 0-3으로 졌다. 하지만 Stage 1 개막전에서 상대의 14연승을 끊으며 설욕했고, Stage 1 결승에서 FULL SENSE를 3-0으로 꺾고 우승했다. 마스터스 런던에서도 결승에 올랐지만 LEVIATAN에 2-3으로 져 한 해 두 번의 국제 대회 준우승이라는 아쉬운 기록을 남겼다. 챔피언스는 7-8위로 마쳤다.",
+  "sintro": "싱가포르의 퍼시픽 강호. 2026 두 번의 마스터스 모두 결승에 올랐지만 모두 준우승에 그쳤다.",
+  "roster": [
+   "Jinggg",
+   "invy",
+   "f0rsakeN",
+   "d4v41",
+   "something"
+  ]
+ },
+ {
+  "key": "rrq",
+  "name": "Rex Regum Qeon",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "인도네시아 최고 인기 구단. 동남아 VALORANT 팬덤의 중심이다. 2026 킥오프에서는 상위 브래킷 결승까지 올라 Nongshim RedForce를 5세트까지 몰아붙였지만 2-3으로 졌다. Stage 1 하위 브래킷에서는 T1에 1-2로 패했다. Stage 2는 플레이인에서 끝났지만, EWC 퍼시픽 예선을 통과하는 등 꾸준한 경쟁력을 보였다. 2027-28 파트너 지위를 유지했다.",
+  "sintro": "인도네시아 팀. EWC 퍼시픽 예선을 통과했고 2027 파트너 자리를 지켰다.",
+  "roster": [
+   "crazyguy",
+   "xffero",
+   "Monyet",
+   "Xan",
+   "Jemkin"
+  ]
+ },
+ {
+  "key": "t1",
+  "name": "T1",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Masters Santiago 진출",
+   "Stage 2 3위",
+   "Champions 2026 5-6위"
+  ],
+  "intro": "2025 마스터스 방콕 우승팀. '한국 슈퍼팀'으로 불리며 2026 시즌 우승 후보로 꼽혔다. 시작은 험난했다. 킥오프에서 Nongshim RedForce에 역전패하며 미들 브래킷으로 밀렸고, Stage 1 조별리그에서는 0승 4패까지 몰렸다. 하지만 킥오프에서 Gen.G와 Paper Rex를 연달아 잡고 산티아고 티켓을 땄고, 시즌 후반에는 DRX와 Gen.G를 2-0으로 정리하며 Stage 2 3위에 올랐다. 챔피언스에서는 5-6위로 퍼시픽 팀 중 최고 성적을 냈다.",
+  "sintro": "Stage 1 0승 4패로 출발했지만 반등해 챔피언스 5-6위로 퍼시픽 최고 성적을 냈다.",
+  "roster": [
+   "stax",
+   "BuZz",
+   "Munchkin",
+   "Meteor",
+   "iZu"
+  ]
+ },
+ {
+  "key": "varrel",
+  "name": "VARREL",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Stage 2 4위"
+  ],
+  "intro": "일본 구단이지만 선수 전원이 한국인으로 구성된 독특한 팀. 2026년 VCT 퍼시픽에 처음 합류했다. 데뷔 시즌 Stage 1 개막전에서 T1에 완패하며 1부의 벽을 실감했다. 하지만 Stage 2에서는 하위 브래킷을 뚫고 부산에서 열린 퍼시픽 파이널까지 진출해 4위를 기록했다. 한국어로 소통하는 일본 구단이라는 특이한 구조 때문에, 선수들의 일본어 적응과 현지 팬덤 확보가 숙제로 꼽힌다. 2027 파트너에는 뽑히지 않았다.",
+  "sintro": "2026에 VCT 퍼시픽에 처음 들어온 일본 팀. 데뷔 시즌 Stage 2 4위를 했지만 2027 파트너에는 뽑히지 않았다.",
+  "roster": [
+   "C1ndeR",
+   "Klaus",
+   "Foxy9",
+   "oonzmlp",
+   "Zexy",
+   "XuNa"
+  ]
+ },
+ {
+  "key": "ts",
+  "name": "Team Secret",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "필리핀 기반 구단. 동남아 팬들의 응원을 받으며 퍼시픽 리그를 지켜 왔다. 2026 킥오프 개막전에서 Nongshim RedForce에 0-2로 졌고, Stage 1 첫 주에도 KIWOOM DRX에 완패하며 어려운 출발을 했다. Stage 2 플레이인에서 탈락했고, 2027 파트너 팀 명단에서 빠졌다.",
+  "sintro": "필리핀 팀. 2027 파트너 팀 명단에서 빠졌다.",
+  "roster": [
+   "Sylvan",
+   "natz",
+   "kellyS",
+   "STYRON",
+   "Zeus"
+  ]
+ },
+ {
+  "key": "zeta",
+  "name": "ZETA DIVISION",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "일본 VALORANT의 얼굴. 2022 마스터스 레이캬비크 3위로 일본 팀 최초로 국제 대회 시상대에 오르며 일본 내 VALORANT 열풍을 일으켰다. 2026에는 Stage 2 플레이인에서 탈락하는 등 부진했다. 그래도 일본 최대 팬덤과 구단 브랜드를 인정받아 2027-2028 파트너 자리를 이어 간다. DFM이 빠지면서 사실상 VCT 퍼시픽의 유일한 일본 파트너 팀이 됐다.",
+  "sintro": "일본 대표 구단. 2027-2028 파트너 자리를 이어간다.",
+  "roster": [
+   "eKo",
+   "SugarZ3ro",
+   "SyouTa",
+   "Xdll",
+   "Absol"
+  ]
+ },
+ {
+  "key": "ns",
+  "name": "Nongshim RedForce",
+  "region": "PA",
+  "partner": false,
+  "results": [
+   "Pacific Kickoff 우승",
+   "Masters Santiago 우승 (결승 Paper Rex 3-0)",
+   "Stage 2 준우승",
+   "Champions 2026 7-8위"
+  ],
+  "intro": "2026년 VALORANT 최고의 신데렐라 스토리. 2024년과 2025년 Ascension 퍼시픽을 연달아 우승하며 1부에 올라왔다. 2026 퍼시픽 킥오프에서는 Team Secret, T1, FULL SENSE, RRQ를 차례로 꺾으며 한 번도 지지 않고 우승했다. 첫 국제 대회인 마스터스 산티아고에서는 결승에서 Paper Rex를 3-0으로 꺾고 정상에 섰다. 공식전 14연승은 Stage 1 개막전에서 Paper Rex에 끊겼다. 하지만 EWC 3위, Stage 2 준우승으로 꾸준함을 증명했다. Francis와 Rb가 결정적인 순간마다 활약했다. 다만 2027 파트너 명단에는 이름이 없다.",
+  "sintro": "챌린저스에서 올라와 2026 첫 국제대회인 마스터스 산티아고를 3-0으로 우승한 신데렐라 팀. 2027 파트너 명단에는 없다.",
+  "roster": [
+   "Rb",
+   "Dambi",
+   "Francis",
+   "Ivy",
+   "Xross"
+  ]
+ },
+ {
+  "key": "fs",
+  "name": "FULL SENSE",
+  "region": "PA",
+  "partner": true,
+  "results": [
+   "Stage 1 준우승",
+   "Masters London 진출",
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "태국 구단으로, TALON의 자리를 이어받아 2026년 VCT 퍼시픽에 합류했다. 첫 시즌부터 돌풍을 일으켰다. 킥오프에서 상위권 팀들을 위협했고, Stage 1에서는 Kiwoom DRX, T1, Global Esports를 연파하고 결승까지 올라 마스터스 런던 티켓을 따냈다. 결승에서는 Paper Rex에 0-3으로 졌다. Stage 2는 플레이인에서 끝났지만, 태국 VALORANT의 자존심을 지키며 2027-28 파트너 자리를 확보했다.",
+  "sintro": "TALON 자리를 이어받아 2026에 합류한 태국 팀. 첫 시즌 Stage 1 결승에 올라 런던 티켓을 땄다.",
+  "roster": [
+   "seph1roth",
+   "JitBoyS",
+   "Killua",
+   "primmie"
+  ]
+ },
+ {
+  "key": "ag",
+  "name": "All Gamers",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "China Kickoff 우승",
+   "Masters Santiago 진출",
+   "Stage 2 5-6위"
+  ],
+  "intro": "2026 시즌 중국 리그 최대의 이변을 만든 팀. 차이나 킥오프에서 Bilibili Gaming과 Dragon Ranger Gaming을 연파하고 결승에서 Xi Lai Gaming까지 꺾으며 우승했다. 창단 첫 국제 대회인 마스터스 산티아고에 나섰다. Stage 1에서도 4위에 오르며 반짝 돌풍이 아님을 보였다. Stage 2는 5-6위로 마감했다. 2027-28 파트너 자리를 지켰다.",
+  "sintro": "2026 China Kickoff 우승팀. 2027 파트너 자리를 지켰다.",
+  "roster": [
+   "f4ngeer",
+   "Shr1mp",
+   "K1ra",
+   "Bai",
+   "iamgrq"
+  ]
+ },
+ {
+  "key": "blg",
+  "name": "Bilibili Gaming",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "Stage 2 3위"
+  ],
+  "intro": "중국 대형 플랫폼 빌리빌리가 운영하는 구단. 2026 Stage 2 그룹 스테이지에서 1위를 차지하며 기세를 올렸다. whzy, rushia, nephh로 이어지는 라인업이 탄탄하다는 평가를 받았다. 하지만 플레이오프 하위 브래킷에서 TYLOO에 지며 3위로 마감해, 챔피언스 직행까지 한 걸음이 모자랐다. 2027-28 파트너 지위를 유지했다.",
+  "sintro": "Stage 2 그룹 1위, 최종 3위. 챔피언스 직행까지 한 걸음 모자랐다.",
+  "roster": [
+   "Knight",
+   "whzy",
+   "nephh",
+   "rushia",
+   "bud"
+  ]
+ },
+ {
+  "key": "edg",
+  "name": "EDward Gaming",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "Stage 1 우승",
+   "Masters London 진출",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "2024 챔피언스 서울 우승팀이자 중국 VALORANT의 자존심. ZmjjKK를 중심으로 꾸준히 정상권을 지켜 왔다. 2026 Stage 1 결승에서 우승하며 다시 중국 정상에 올라 마스터스 런던과 EWC에 나섰다. Stage 2에서는 그룹 스테이지에서 TYLOO에 지는 등 흔들리며 플레이인에서 탈락했다. 그래도 시즌 포인트 1위로 안방에서 열린 챔피언스 상하이 무대를 밟았지만, 그룹 스테이지를 넘지 못했다.",
+  "sintro": "2024 챔피언스 우승팀. Stage 2는 플레이인에서 탈락했지만 시즌 포인트 1위로 안방 상하이 챔피언스에 나섰다.",
+  "roster": [
+   "nobody",
+   "ZmjjKK",
+   "Smoggy",
+   "CHICHOO",
+   "stew"
+  ]
+ },
+ {
+  "key": "fpx",
+  "name": "FunPlus Phoenix",
+  "region": "CN",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "2022 마스터스 코펜하겐 우승팀. 중국 팀 최초로 VALORANT 국제 대회 정상에 오르며 역사를 썼다. 2026 시즌에는 Stage 2 그룹에서 JDG를 2-0으로 꺾는 등 강팀을 상대로 한 번씩 이변을 만들었지만, 꾸준함이 부족했다. 플레이인에서 탈락했고, 2027 파트너 팀 명단에서 빠졌다.",
+  "sintro": "2023 마스터스 우승 이력의 구단. 2027 파트너 팀에는 없다.",
+  "roster": [
+   "AAAAY",
+   "coconut",
+   "Xlele",
+   "Setrod"
+  ]
+ },
+ {
+  "key": "jdg",
+  "name": "JD Gaming",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "Stage 2 준우승",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "중국 대형 구단 JD Gaming의 VALORANT 팀. 2026 Stage 2에서 가장 극적인 여정을 보낸 팀이다. 조별리그 5위로 플레이인부터 시작했지만, 플레이인과 플레이오프를 통틀어 단 두 번만 지며 결승까지 올라 챔피언스 티켓을 따냈다. 결승에서 TYLOO에 1-3으로 져 준우승했다. 챔피언스 상하이에서는 그룹 스테이지에서 탈락했다. 2027-28 파트너 자리를 지켰다.",
+  "sintro": "Stage 2 그룹 5위에서 플레이인을 뚫고 결승까지 올라 챔피언스 티켓을 땄다.",
+  "roster": [
+   "jkuro",
+   "BerLIN",
+   "Yuicaw",
+   "zhe",
+   "crownfisher"
+  ]
+ },
+ {
+  "key": "nova",
+  "name": "Nova Esports",
+  "region": "CN",
+  "partner": false,
+  "results": [
+   "Stage 2 4위"
+  ],
+  "intro": "중국 구단 Nova Esports. 2026 Stage 2 그룹 스테이지에서 5전 전승을 기록하며 가장 강한 정규 시즌 팀이 됐다. 하지만 플레이오프에서 TYLOO의 하위 브래킷 질주에 희생되며 4위로 마감했다. 기세에 비해 결과가 아쉬웠다. 2027 파트너 팀에도 선정되지 않았다.",
+  "sintro": "Stage 2 그룹 5전 전승. 하지만 2027 파트너 팀에는 선정되지 않았다.",
+  "roster": [
+   "cb",
+   "GuanG",
+   "qiutiaN",
+   "swagzor",
+   "Ezeir"
+  ]
+ },
+ {
+  "key": "tec",
+  "name": "Titan Esports Club",
+  "region": "CN",
+  "partner": false,
+  "results": [
+   "Stage 2 7-8위"
+  ],
+  "intro": "중국 구단 Titan Esports Club. 2026 Stage 1에서 Bilibili Gaming을 2-0으로 꺾는 이변을 만들었다. Stage 2에서는 플레이인을 1위로 통과해 플레이오프에 올라 7-8위를 기록했다. 끈끈한 수비 운영이 강점으로 꼽혔지만, 2027 파트너 팀 명단에는 들지 못했다.",
+  "sintro": "플레이인을 1위로 통과해 플레이오프에 올랐다. 2027 파트너 팀에는 없다.",
+  "roster": [
+   "Haodong",
+   "lucas",
+   "Dynamite",
+   "Coco",
+   "ra1ny"
+  ]
+ },
+ {
+  "key": "te",
+  "name": "Trace Esports",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "Stage 2 7-8위"
+  ],
+  "intro": "중국 구단 Trace Esports. 2026 시즌 오프시즌에 경험 많은 선수들을 데려와 로스터를 다시 짰다. Stage 1에서는 Nova를 2-0으로 꺾고 플레이오프에 올라 7-8위를 기록했다. Stage 2에서는 조별리그 0승 5패라는 최악의 출발을 했지만, 플레이인을 뚫고 플레이오프까지 올라가는 저력을 보였다. 2027-28 파트너 자리를 지켰다.",
+  "sintro": "그룹 0승 5패에서 플레이인을 뚫고 플레이오프까지 올라간 팀. 2027 파트너 자리를 지켰다.",
+  "roster": [
+   "LuoK1ng",
+   "FengF",
+   "deLb",
+   "Kai",
+   "FKEY"
+  ]
+ },
+ {
+  "key": "tyl",
+  "name": "TYLOO",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "Stage 2 우승 (결승 JDG 상대)",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "중국 e스포츠의 원로 구단 TYLOO. 2026년 마침내 VALORANT에서도 정상에 섰다. Stage 2 상위 브래킷 4강에서 JDG에 졌지만, 하위 브래킷에서 All Gamers, Nova, Bilibili를 연달아 꺾었다. 결승에서는 JDG에 3-1로 설욕하며 중국 시즌 챔피언이 됐다. 이 우승으로 구단 첫 VALORANT 국제 대회인 챔피언스 상하이에 1번 시드로 나섰다. 에이스 slowly는 VCT China 2026 올해의 선수에 선정됐다.",
+  "sintro": "Stage 2 우승으로 중국 1번 시드를 받았다.",
+  "roster": [
+   "SiuFatBB",
+   "splash",
+   "Scales",
+   "slowly",
+   "Erv"
+  ]
+ },
+ {
+  "key": "wol",
+  "name": "Wolves Esports",
+  "region": "CN",
+  "partner": false,
+  "results": [
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "중국 구단 Wolves Esports. 2025 마스터스 토론토에서 예상을 뒤엎는 돌풍을 일으키며 이름을 알렸다. 2026 시즌을 앞두고 핵심 선수 중심으로 로스터를 재편했고, 차이나 킥오프 개막전에서 승리하며 출발했다. 하지만 이후 고전을 거듭했고, Stage 2 플레이인에서 탈락했다. 2027 파트너 팀 명단에서 빠졌다.",
+  "sintro": "2025 토론토 마스터스에서 돌풍을 일으켰던 팀. 2027 파트너 팀에서 빠졌다.",
+  "roster": [
+   "glacier",
+   "yosemite",
+   "Spring",
+   "aluba",
+   "Deryeon"
+  ]
+ },
+ {
+  "key": "drg",
+  "name": "Dragon Ranger Gaming",
+  "region": "CN",
+  "partner": false,
+  "results": [
+   "Masters London 진출",
+   "Stage 2 플레이인 탈락"
+  ],
+  "intro": "중국 구단 Dragon Ranger Gaming. 2026 Stage 1에서 3위에 오르며 중국 대표로 마스터스 런던에 나섰다. Stage 2 첫 주에는 2연승으로 기세를 올렸지만, 결국 플레이인에서 탈락했다. 2027 파트너 팀에는 선정되지 않았다.",
+  "sintro": "마스터스 런던에 중국 대표로 나섰다. 2027 파트너 팀에는 없다.",
+  "roster": [
+   "Life",
+   "Nicc",
+   "SpiritZ1",
+   "Verse",
+   "vo0kashu"
+  ]
+ },
+ {
+  "key": "xlg",
+  "name": "Xi Lai Gaming",
+  "region": "CN",
+  "partner": true,
+  "results": [
+   "China Kickoff 준우승",
+   "Masters London 진출",
+   "Champions 2026 그룹 탈락"
+  ],
+  "intro": "중국 구단 Xi Lai Gaming. 게스트 슬롯으로 VCT CN에 참가해 왔고, 2027 시즌부터 정식 파트너로 승격된다. 2026 차이나 킥오프에서 상위 브래킷 결승 한 번만 지며 준우승해 마스터스 산티아고에 나섰다. Stage 1에서도 준우승해 마스터스 런던 티켓을 땄다. 시즌 누적 포인트로 챔피언스 상하이에도 진출하며 2026 중국에서 가장 꾸준한 팀 중 하나로 평가받았다.",
+  "sintro": "게스트 슬롯으로 뛰다 2027부터 정식 파트너로 승격된다.",
+  "roster": [
+   "NoMan",
+   "Rarga",
+   "WsLeo",
+   "Lysoar",
+   "happywei"
+  ]
+ }
+]

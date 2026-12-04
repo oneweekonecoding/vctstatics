@@ -1,0 +1,152 @@
+[
+ {
+  "en": "Jett",
+  "ko": "제트",
+  "role": "duelist"
+ },
+ {
+  "en": "Reyna",
+  "ko": "레이나",
+  "role": "duelist"
+ },
+ {
+  "en": "Raze",
+  "ko": "레이즈",
+  "role": "duelist"
+ },
+ {
+  "en": "Phoenix",
+  "ko": "피닉스",
+  "role": "duelist"
+ },
+ {
+  "en": "Yoru",
+  "ko": "요루",
+  "role": "duelist"
+ },
+ {
+  "en": "Neon",
+  "ko": "네온",
+  "role": "duelist"
+ },
+ {
+  "en": "Iso",
+  "ko": "아이소",
+  "role": "duelist"
+ },
+ {
+  "en": "Waylay",
+  "ko": "웨이레이",
+  "role": "duelist"
+ },
+ {
+  "en": "Hush",
+  "ko": "허시",
+  "role": "duelist"
+ },
+ {
+  "en": "Sova",
+  "ko": "소바",
+  "role": "initiator"
+ },
+ {
+  "en": "Breach",
+  "ko": "브리치",
+  "role": "initiator"
+ },
+ {
+  "en": "Skye",
+  "ko": "스카이",
+  "role": "initiator"
+ },
+ {
+  "en": "Kayo",
+  "ko": "케이/오",
+  "role": "initiator"
+ },
+ {
+  "en": "Fade",
+  "ko": "페이드",
+  "role": "initiator"
+ },
+ {
+  "en": "Gekko",
+  "ko": "게코",
+  "role": "initiator"
+ },
+ {
+  "en": "Tejo",
+  "ko": "테호",
+  "role": "initiator"
+ },
+ {
+  "en": "Brimstone",
+  "ko": "브림스톤",
+  "role": "controller"
+ },
+ {
+  "en": "Viper",
+  "ko": "바이퍼",
+  "role": "controller"
+ },
+ {
+  "en": "Omen",
+  "ko": "오멘",
+  "role": "controller"
+ },
+ {
+  "en": "Astra",
+  "ko": "아스트라",
+  "role": "controller"
+ },
+ {
+  "en": "Harbor",
+  "ko": "하버",
+  "role": "controller"
+ },
+ {
+  "en": "Clove",
+  "ko": "클로브",
+  "role": "controller"
+ },
+ {
+  "en": "Miks",
+  "ko": "믹스",
+  "role": "controller"
+ },
+ {
+  "en": "Sage",
+  "ko": "세이지",
+  "role": "sentinel"
+ },
+ {
+  "en": "Cypher",
+  "ko": "사이퍼",
+  "role": "sentinel"
+ },
+ {
+  "en": "Killjoy",
+  "ko": "킬조이",
+  "role": "sentinel"
+ },
+ {
+  "en": "Chamber",
+  "ko": "체임버",
+  "role": "sentinel"
+ },
+ {
+  "en": "Deadlock",
+  "ko": "데드록",
+  "role": "sentinel"
+ },
+ {
+  "en": "Vyse",
+  "ko": "바이스",
+  "role": "sentinel"
+ },
+ {
+  "en": "Veto",
+  "ko": "비토",
+  "role": "sentinel"
+ }
+]

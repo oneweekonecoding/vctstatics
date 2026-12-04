@@ -1,0 +1,474 @@
+/* VCT 로스터 성적 측정기 - UI
+   엔진: engine/sim_core.js (VCTSim.createSim), 측정 모드 설정은 ENGINE_CFG 참고. 데이터: data/*.json */
+(function () {
+"use strict";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const fx = (x, d = 1) => (x == null || isNaN(x)) ? "-" : Number(x).toFixed(d);
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+const frame = () => new Promise(r => setTimeout(r, 0));
+const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v1";
+/* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
+const ENGINE_CFG = { duelScale: 80, measure: true, dayForm: false, streakBonus: 0, useCoach: false, year: BASE_YEAR };
+const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
+const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
+const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };
+const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
+
+let DATA = null, sim = null, P = null, AG = [], LEAGUES = [], TEAM_LEAGUE = new Map(), RAW = null, CAL = null;
+let EDITS = new Map(), HOLDER = new Map(), curKey = null, LAST = null;
+
+function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function seedVal() { const v = $("g-seed").value; return v === "" ? Math.floor(Math.random() * 1e9) : Number(v); }
+
+/* ------------------------------------------------------------------ load */
+async function load() {
+  const files = ["players", "teams", "t2teams", "agents", "maps", "birthdates", "calibration"];
+  const got = await Promise.all(files.map(f => fetch("data/" + f + ".json").then(r => { if (!r.ok) throw new Error(f + ".json " + r.status); return r.json(); })));
+  DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
+  sim = VCTSim.createSim(DATA, Object.assign({ seed: 1 }, ENGINE_CFG));
+  P = sim.players; AG = DATA.agents;
+  buildLeagues(); loadEdits(); rebuildHolder();
+  initUI();
+  $("loading").hidden = true; $("app").hidden = false;
+}
+function buildLeagues() {
+  ["AM", "EM", "PA", "CN"].forEach(r => LEAGUES.push({ id: "VCT:" + r, name: "VCT " + REGION[r], keys: DATA.teams.filter(t => t.region === r).map(t => t.key) }));
+  [...new Set(DATA.t2teams.map(t => t.lg))].forEach(l => LEAGUES.push({ id: "T2:" + l, name: l, keys: DATA.t2teams.filter(t => t.lg === l).map(t => "t2:" + t.n) }));
+  LEAGUES.forEach(L => L.keys.forEach(k => TEAM_LEAGUE.set(k, L)));
+}
+const ALL_KEYS = () => LEAGUES.flatMap(L => L.keys);
+
+/* ------------------------------------------------------------------ rosters (editable) */
+const baseRoster = key => { const r = sim.teams.get(key).roster; return [0, 1, 2, 3, 4].map(i => r[i] || null); };
+const rosterOf = key => EDITS.has(key) ? EDITS.get(key).slice() : baseRoster(key);
+const isEdited = key => EDITS.has(key);
+function setRoster(key, arr) {
+  const base = baseRoster(key);
+  if (arr.every((v, i) => v === base[i])) EDITS.delete(key); else EDITS.set(key, arr.slice());
+  saveEdits(); rebuildHolder();
+}
+function rebuildHolder() { HOLDER = new Map(); ALL_KEYS().forEach(k => rosterOf(k).forEach(id => { if (id) HOLDER.set(id, k); })); }
+function saveEdits() { try { localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(EDITS))); } catch (e) { /* private mode */ } }
+function applyEditObj(o) {
+  EDITS = new Map();
+  Object.entries(o || {}).forEach(([k, arr]) => { if (sim.teams.has(k) && Array.isArray(arr)) EDITS.set(k, [0, 1, 2, 3, 4].map(i => arr[i] && P.has(arr[i]) ? arr[i] : null)); });
+}
+function loadEdits() {
+  const h = location.hash.match(/[#&]e=([^&]*)/);
+  if (h) { try { applyEditObj(JSON.parse(decodeURIComponent(h[1]))); saveEdits(); return; } catch (e) { /* bad link */ } }
+  try { applyEditObj(JSON.parse(localStorage.getItem(STORE) || "{}")); } catch (e) { EDITS = new Map(); }
+}
+const teamName = key => sim.teams.get(key).name;
+const curTeamOf = id => HOLDER.get(id) || null;
+
+/* ------------------------------------------------------------------ players, projection */
+const BIRTH = () => DATA.birthdates;
+const hasAge = p => !!(BIRTH()[p.id] || BIRTH()[p.name] || BIRTH()[String(p.name).toLowerCase()]);
+const ageOf = p => hasAge(p) ? sim.ageOf(p) : null;
+function projOvr(p, years) { if (!years || !hasAge(p)) return p.ovr; const pr = sim.projectPlayer(p.id, years); return pr.path[pr.path.length - 1].ovr; }
+function shiftA(A, d) { return Object.fromEntries(Object.entries(A || {}).map(([k, v]) => [k, Math.max(0, Math.min(100, v + d * 1.2))])); }
+function buildTeam(key, years) {
+  const ids = rosterOf(key).filter(Boolean), over = {};
+  ids.forEach(id => { const p = P.get(id), d = projOvr(p, years) - p.ovr; if (d) over[id] = { ovr: Math.round(p.ovr + d), A: shiftA(p.A, d) }; });
+  return sim.team(ids, { name: teamName(key), key, over });
+}
+const realR = p => p && p.s && !p.est ? p.s.r : null;
+function teamSummary(key) {
+  const ps = rosterOf(key).filter(Boolean).map(id => P.get(id));
+  const ovr = avg(ps.map(p => p.ovr).concat(new Array(5 - ps.length).fill(68)));
+  const rs = ps.map(realR).filter(v => v != null);
+  return { ovr, r: avg(rs), n: ps.length };
+}
+
+/* ------------------------------------------------------------------ UI init */
+function initUI() {
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  const regionOpts = Object.entries(REGION).map(([k, v]) => '<option value="' + k + '">' + v + "</option>").join("");
+  const roleOpts = Object.entries(ROLE).map(([k, v]) => '<option value="' + k + '">' + v + "</option>").join("");
+  ["s-region", "db-region"].forEach(id => $(id).insertAdjacentHTML("beforeend", regionOpts));
+  ["s-role", "db-role"].forEach(id => $(id).insertAdjacentHTML("beforeend", roleOpts));
+  const lgOpts = LEAGUES.map(L => '<option value="' + esc(L.id) + '">' + esc(L.name) + " (" + L.keys.length + "팀)</option>").join("");
+  $("t-league").insertAdjacentHTML("beforeend", lgOpts); $("o-league").innerHTML = lgOpts;
+
+  ["t-q", "t-league", "t-edited"].forEach(id => $(id).addEventListener("input", renderTeamList));
+  ["s-q", "s-tier", "s-region", "s-role", "s-status"].forEach(id => $(id).addEventListener("input", renderSearch));
+  ["db-q", "db-tier", "db-region", "db-role", "db-status", "db-real"].forEach(id => $(id).addEventListener("input", renderDB));
+  $("e-reset").onclick = () => { if (!curKey) return; setRoster(curKey, baseRoster(curKey)); note(teamName(curKey) + " 로스터를 원래대로 되돌렸습니다."); refreshRoster(); };
+  $("t-resetall").onclick = () => { if (!EDITS.size || !confirm("수정한 " + EDITS.size + "개 팀의 로스터를 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); saveEdits(); rebuildHolder(); refreshRoster(); };
+  $("t-share").onclick = shareLink;
+  $("run-season").onclick = runSeason;
+  $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
+  $("m-bo").onchange = renderMapPickers;
+  $("m-one").onclick = matchOne; $("m-many").onclick = matchMany;
+  $("modal-x").onclick = closeModal; $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+  document.addEventListener("click", e => {
+    const add = e.target.closest("[data-add]"); if (add) { addPlayer(add.dataset.add); return; }
+    const rm = e.target.closest("[data-rm]"); if (rm) { removeSlot(+rm.dataset.rm); return; }
+    const tk = e.target.closest("[data-team]"); if (tk) { selectTeam(tk.dataset.team); return; }
+    const pn = e.target.closest("[data-pid]"); if (pn) { openPlayer(pn.dataset.pid); return; }
+  });
+  initTips(); renderCal();
+  selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx");
+  fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
+  renderMapPickers(); renderDB();
+}
+function showTab(t) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  document.querySelectorAll(".tabpane").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
+  if (t === "season" && curKey) { const L = TEAM_LEAGUE.get(curKey); if (L && !LAST) $("o-league").value = L.id; }
+  if (t === "match") fillTeamSelects();
+  if (t === "db") renderDB();
+}
+function fillTeamSelects() {
+  const h = LEAGUES.map(L => '<optgroup label="' + esc(L.name) + '">' + L.keys.map(k => '<option value="' + esc(k) + '">' + esc(teamName(k)) + (isEdited(k) ? " (수정)" : "") + "</option>").join("") + "</optgroup>").join("");
+  ["m-a", "m-b"].forEach(id => { const v = $(id).value; $(id).innerHTML = h; if (v) $(id).value = v; });
+}
+function refreshRoster() { renderTeamList(); renderEditor(); renderSearch(); }
+function note(msg) { const m = $("e-msg"); m.textContent = msg; m.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { m.hidden = true; }, 5000); }
+
+/* ------------------------------------------------------------------ roster tab */
+function selectTeam(key) { if (!sim.teams.has(key)) return; curKey = key; $("e-msg").hidden = true; refreshRoster(); }
+function renderTeamList() {
+  const q = $("t-q").value.trim().toLowerCase(), lg = $("t-league").value, onlyEd = $("t-edited").checked;
+  const keys = (lg ? LEAGUES.find(L => L.id === lg).keys : ALL_KEYS()).filter(k => (!onlyEd || isEdited(k)) &&
+    (!q || teamName(k).toLowerCase().includes(q) || rosterOf(k).some(id => id && P.get(id).name.toLowerCase().includes(q))));
+  $("t-count").textContent = keys.length + "팀" + (EDITS.size ? " / 수정 " + EDITS.size : "");
+  $("t-list").innerHTML = keys.map(k => {
+    const s = teamSummary(k), names = rosterOf(k).map(id => id ? P.get(id).name : "빈 자리").join(", ");
+    return '<div class="ti' + (k === curKey ? " sel" : "") + '" data-team="' + esc(k) + '"><span class="tn">' + esc(teamName(k)) + (isEdited(k) ? ' <span class="badge ed">수정</span>' : "") +
+      '</span><span class="muted">' + esc(TEAM_LEAGUE.get(k).name) + '</span><span class="tm">' + esc(names) + '</span></div>';
+  }).join("") || '<div class="ti muted">검색 결과가 없습니다.</div>';
+}
+function renderEditor() {
+  const key = curKey, ros = rosterOf(key), base = baseRoster(key), s = teamSummary(key);
+  $("e-title").innerHTML = esc(teamName(key)) + (isEdited(key) ? ' <span class="badge ed">수정됨</span>' : "");
+  $("e-sub").textContent = TEAM_LEAGUE.get(key).name + (isEdited(key) ? "  /  원래: " + base.map(id => id ? P.get(id).name : "-").join(", ") : "");
+  $("e-reset").disabled = !isEdited(key);
+  $("e-table").innerHTML = "<thead><tr><th>#</th><th class=\"l\">선수</th><th class=\"l\">역할</th><th class=\"l\">주 요원</th><th>지표</th><th>레이팅</th><th>ACS</th><th>K/D</th><th>KAST</th><th>FK/FD</th><th>나이</th><th></th></tr></thead><tbody>" +
+    ros.map((id, i) => {
+      if (!id) return "<tr><td>" + (i + 1) + '</td><td class="l" colspan="10"><span class="empty">빈 자리 (평균 기록, 지표 68 대체 선수로 계산)</span></td><td></td></tr>';
+      const p = P.get(id), st = p.s && !p.est ? p.s : null, ag = (p.topag || []).slice(0, 2).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ");
+      return "<tr><td>" + (i + 1) + '</td><td class="l"><span class="pname" data-pid="' + esc(id) + '">' + esc(p.name) + "</span>" + (p.est ? ' <span class="badge">추정</span>' : "") + (base.includes(id) ? "" : ' <span class="badge ed">영입</span>') +
+        '</td><td class="l">' + ROLE[p.role] + '</td><td class="l">' + esc(ag || "-") + "</td><td>" + p.ovr + "</td><td>" + (st ? fx(st.r, 2) : "-") + "</td><td>" + (st ? fx(st.acs, 0) : "-") + "</td><td>" + (st ? fx(st.kd, 2) : "-") +
+        "</td><td>" + (st ? fx(st.kast, 0) + "%" : "-") + "</td><td>" + (st ? fx(st.fkfd, 2) : "-") + "</td><td>" + (ageOf(p) || "-") + '</td><td><button class="ghost small" data-rm="' + i + '">빼기</button></td></tr>';
+    }).join("") + "</tbody>";
+  $("e-sum").textContent = "평균 지표 " + fx(s.ovr, 1) + "  /  평균 실제 레이팅 " + fx(s.r, 2) + (s.n < 5 ? "  /  빈 자리 " + (5 - s.n) + "개" : "");
+}
+function removeSlot(i) { const r = rosterOf(curKey); const id = r[i]; r[i] = null; setRoster(curKey, r); if (id) note(P.get(id).name + " 선수를 뺐습니다. 이제 소속 없음으로 처리됩니다."); refreshRoster(); }
+function addPlayer(id) {
+  const key = curKey, r = rosterOf(key);
+  if (r.includes(id)) return;
+  const slot = r.indexOf(null); if (slot < 0) { note("빈 자리가 없습니다. 먼저 한 명을 빼주세요."); return; }
+  const from = curTeamOf(id);
+  if (from) { const fr = rosterOf(from); fr[fr.indexOf(id)] = null; setRoster(from, fr); }
+  r[slot] = id; setRoster(key, r);
+  note(P.get(id).name + " 선수를 " + teamName(key) + "에 넣었습니다." + (from ? " (" + teamName(from) + "에서 이동, 그 팀은 빈 자리 1개)" : ""));
+  if (!$("modal").hidden) closeModal();
+  refreshRoster();
+}
+function filterPlayers(pre) {
+  const q = $(pre + "-q").value.trim().toLowerCase(), tier = $(pre + "-tier").value, rg = $(pre + "-region").value, role = $(pre + "-role").value, st = $(pre + "-status").value;
+  const real = pre === "db" && $("db-real").checked;
+  return DATA.players.filter(p => (!tier || String(p.tier) === tier) && (!rg || p.region === rg) && (!role || p.role === role) && (!st || p.status === st) && (!real || !p.est) &&
+    (!q || p.name.toLowerCase().includes(q) || String(p.team || "").toLowerCase().includes(q) || String(p.nat || "").includes(q) || (curTeamOf(p.id) && teamName(curTeamOf(p.id)).toLowerCase().includes(q))));
+}
+function renderSearch() {
+  const list = filterPlayers("s").sort((a, b) => (realR(b) || 0) - (realR(a) || 0) || b.ovr - a.ovr).slice(0, 80);
+  const r = rosterOf(curKey), full = !r.includes(null);
+  $("s-list").innerHTML = list.length ? list.map(p => {
+    const inR = r.includes(p.id), ct = curTeamOf(p.id), st = p.s && !p.est ? p.s : null;
+    return '<div class="li"><div><span class="pname" data-pid="' + esc(p.id) + '">' + esc(p.name) + '</span><span class="pteam">' + esc(ct ? teamName(ct) : "소속 없음") + " / " + (REGION[p.region] || "") + "</span></div>" +
+      '<span class="badge">' + ROLE[p.role] + '</span><span class="muted" title="실제 레이팅 / ACS">' + (st ? fx(st.r, 2) + " / " + fx(st.acs, 0) : "기록 없음") + "</span>" +
+      '<button class="small" data-add="' + esc(p.id) + '"' + (inR || full ? " disabled" : "") + ">" + (inR ? "포함" : "추가") + "</button></div>";
+  }).join("") : '<div class="li muted">검색 결과가 없습니다.</div>';
+}
+function shareLink() {
+  const url = location.href.split("#")[0] + "#e=" + encodeURIComponent(JSON.stringify(Object.fromEntries(EDITS)));
+  history.replaceState(null, "", url);
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => note("수정 내용이 담긴 링크를 복사했습니다."), () => note("주소창의 링크를 복사하세요."));
+}
+
+/* ------------------------------------------------------------------ season */
+function seedOrder(size) { let a = [1]; while (a.length < size) { const m = a.length * 2 + 1; a = a.flatMap(x => [x, m - x]); } return a; }
+/* series from a map win probability (maps treated as independent) */
+function seriesExact(p, bo) { const need = Math.ceil(bo / 2); let s = 0; const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; }; for (let l = 0; l < need; l++) s += C(need - 1 + l, l) * Math.pow(p, need) * Math.pow(1 - p, l); return s; }
+
+async function runSeason() {
+  const btn = $("run-season"); if (btn.disabled) return;
+  btn.disabled = true; const prog = $("season-prog"); prog.hidden = false; const bar = prog.firstElementChild;
+  $("season-msg").textContent = "라운드 엔진으로 맵 승률 측정 중...";
+  try {
+    const seed = seedVal(); sim.reseed(seed); const rnd = mulberry32(seed ^ 0x9e3779b9);
+    const L = LEAGUES.find(l => l.id === $("o-league").value), years = +$("o-year").value, bo = +$("o-bo").value, games = $("o-double").value === "1" ? 2 : 1, K = +$("o-po").value, M = +$("o-maps").value;
+    const keys = L.keys, T = keys.map(k => buildTeam(k, years)), n = T.length, pool = DATA.maps.pool;
+    const pm = T.map(() => new Array(n).fill(0.5)), acc = T.map(() => []), mapsN = new Array(n).fill(0), rw = new Array(n).fill(0), rt = new Array(n).fill(0);
+    let pairs = 0; const totalPairs = n * (n - 1) / 2;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let w = 0; const li = [], lj = [];
+      for (let k = 0; k < M; k++) {
+        const r = sim.simulateMap(T[i], T[j], { map: pool[k % pool.length], startAtk: k % 2 });
+        if (r.winner === 0) w++; li.push(...r.box[0]); lj.push(...r.box[1]);
+        rw[i] += r.score[0]; rw[j] += r.score[1]; rt[i] += r.score[0] + r.score[1]; rt[j] += r.score[0] + r.score[1];
+      }
+      pm[i][j] = w / M; pm[j][i] = 1 - w / M; mapsN[i] += M; mapsN[j] += M;
+      acc[i] = sim.sumLines(acc[i].concat(li)); acc[j] = sim.sumLines(acc[j].concat(lj));
+      pairs++; bar.style.width = (85 * pairs / totalPairs) + "%"; await frame();
+    }
+    $("season-msg").textContent = "리그 " + LEAGUE_RUNS.toLocaleString() + "회 진행 중...";
+    await frame();
+    const place = T.map(() => new Array(n).fill(0)), wins = new Array(n).fill(0), po = new Array(n).fill(0), champ = new Array(n).fill(0), fin = new Array(n).fill(0), poK = Math.min(K, n);
+    const series = (a, b, b0) => { const need = Math.ceil(b0 / 2), p = pm[a][b]; let x = 0, y = 0; while (x < need && y < need) (rnd() < p ? x++ : y++); return [x, y]; };
+    for (let run = 0; run < LEAGUE_RUNS; run++) {
+      const w = new Array(n).fill(0), md = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let g = 0; g < games; g++) {
+        const [x, y] = series(i, j, bo); w[x > y ? i : j]++; md[i] += x - y; md[j] += y - x;
+      }
+      const order = w.map((v, i) => [v * 1000 + md[i] + rnd() * 0.1, i]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+      order.forEach((ti, pl) => { place[ti][pl]++; wins[ti] += w[ti]; });
+      if (poK >= 2) {
+        const seeds = order.slice(0, poK); seeds.forEach(s => po[s]++);
+        let size = 1; while (size < poK) size *= 2;
+        let round = seedOrder(size).map(s => s <= poK ? seeds[s - 1] : null);
+        while (round.length > 1) {
+          const last = round.length === 2, next = [];
+          if (last) round.forEach(f => { if (f != null) fin[f]++; });
+          for (let k = 0; k < round.length; k += 2) { const a = round[k], b = round[k + 1]; if (a == null || b == null) { next.push(a == null ? b : a); continue; } const [x, y] = series(a, b, last ? 5 : 3); next.push(x > y ? a : b); }
+          round = next;
+        }
+        champ[round[0]]++;
+      }
+      if (run % 2000 === 1999) { bar.style.width = (85 + 15 * run / LEAGUE_RUNS) + "%"; await frame(); }
+    }
+    LAST = { L, T, keys, n, M, bo, games, poK, years, seed, pm, acc, mapsN, rw, rt, place, wins, po, champ, fin, runs: LEAGUE_RUNS };
+    renderSeason();
+    $("season-msg").textContent = "시드 " + seed;
+  } catch (e) { console.error(e); $("season-msg").textContent = "오류: " + e.message; }
+  btn.disabled = false; prog.hidden = true; bar.style.width = "0";
+}
+
+function renderSeason() {
+  const R = LAST, { T, n, runs, poK, games, keys } = R, per = (n - 1) * games, yr = BASE_YEAR + R.years;
+  $("season-out").hidden = false;
+  const rows = T.map((t, i) => ({ t, i, ap: R.place[i].reduce((a, c, k) => a + c * (k + 1), 0) / runs, w: R.wins[i] / runs, mp: avg(R.pm[i].filter((_, j) => j !== i)), s: teamSummary(keys[i]) })).sort((a, b) => a.ap - b.ap);
+  $("sz-table").innerHTML = "<thead><tr><th>팀</th><th>평균 지표</th><th>실제 레이팅</th><th>맵 승률</th><th>라운드 승률</th><th>평균 승</th><th>평균 패</th><th>평균 순위</th><th>정규 1위</th>" + (poK >= 2 ? "<th>PO 진출</th><th>결승</th><th>우승</th>" : "") + "</tr></thead><tbody>" +
+    rows.map(r => '<tr class="click" data-focus="' + r.i + '"><td>' + esc(r.t.name) + (isEdited(keys[r.i]) ? ' <span class="badge ed">수정</span>' : "") + "</td><td>" + fx(r.s.ovr, 1) + "</td><td>" + fx(r.s.r, 2) + "</td><td>" + pct(r.mp) + "</td><td>" + pct(R.rw[r.i] / R.rt[r.i]) + "</td><td>" + r.w.toFixed(2) + "</td><td>" + (per - r.w).toFixed(2) + "</td><td>" + r.ap.toFixed(2) +
+      "</td><td>" + pct(R.place[r.i][0] / runs) + "</td>" + (poK >= 2 ? "<td>" + pct(R.po[r.i] / runs) + "</td><td>" + pct(R.fin[r.i] / runs) + "</td><td>" + pct(R.champ[r.i] / runs) + "</td>" : "") + "</tr>").join("") + "</tbody>";
+  $("sz-table").querySelectorAll("[data-focus]").forEach(tr => tr.onclick = () => { $("sz-focus").value = tr.dataset.focus; renderFocus(+tr.dataset.focus); $("sz-focus").scrollIntoView({ behavior: "smooth", block: "start" }); });
+  $("sz-table-note").textContent = R.L.name + ", " + yr + " 시즌, " + (games === 2 ? "풀리그 2회" : "풀리그 1회") + " Bo" + R.bo + (poK >= 2 ? ", PO Bo3 / 결승 Bo5" : "") + ", 조합당 " + R.M + "맵, 리그 " + runs.toLocaleString() + "회";
+  $("sz-focus").innerHTML = rows.map(r => '<option value="' + r.i + '">' + esc(r.t.name) + "</option>").join("");
+  const ed = rows.find(r => isEdited(keys[r.i])), pick = keys.indexOf(curKey) >= 0 ? keys.indexOf(curKey) : ed ? ed.i : rows[0].i;
+  $("sz-focus").value = pick; renderFocus(pick);
+}
+function renderFocus(ci) {
+  const R = LAST, { T, n, runs, poK, games } = R, per = (n - 1) * games, yr = BASE_YEAR + R.years;
+  const avgPlace = R.place[ci].reduce((a, c, i) => a + c * (i + 1), 0) / runs, mode = R.place[ci].indexOf(Math.max(...R.place[ci])) + 1, aw = R.wins[ci] / runs;
+  const tiles = [
+    ["예상 순위", avgPlace.toFixed(1) + "위", "가장 많이 나온 순위 " + mode + "위 / " + n + "팀"],
+    ["예상 전적", aw.toFixed(1) + " - " + (per - aw).toFixed(1), "시리즈 " + per + "경기 기준"],
+    ["정규 시즌 1위", pct(R.place[ci][0] / runs), "상위 4위 이내 " + pct(R.place[ci].slice(0, 4).reduce((a, b) => a + b, 0) / runs)],
+  ];
+  if (poK >= 2) tiles.push(["플레이오프 진출", pct(R.po[ci] / runs), "상위 " + poK + "팀"], ["리그 우승", pct(R.champ[ci] / runs), "결승 진출 " + pct(R.fin[ci] / runs)]);
+  tiles.push(["라운드 승률", pct(R.rw[ci] / R.rt[ci]), R.mapsN[ci].toLocaleString() + "맵 측정"]);
+  $("sz-tiles").innerHTML = tiles.map(t => '<div class="tile"><div class="k">' + esc(t[0]) + '</div><div class="v">' + esc(t[1]) + '</div><div class="s">' + esc(t[2]) + "</div></div>").join("");
+  placeChart($("sz-place"), R.place[ci].map(c => c / runs), poK);
+  const h = T.map((t, j) => ({ t, j, p: R.pm[ci][j] })).filter(x => x.j !== ci).sort((a, b) => a.p - b.p);
+  $("sz-h2h").innerHTML = '<div class="h2h">' + h.map(x => {
+    const e = 1.96 * Math.sqrt(x.p * (1 - x.p) / R.M), sp = seriesExact(x.p, R.bo), lo = Math.max(0, x.p - e), hi = Math.min(1, x.p + e);
+    return "<div>" + esc(x.t.name) + '</div><div class="bar" data-tip="' + esc("vs " + x.t.name + ": 맵 승률 " + pct(x.p) + " (95% 범위 " + pct(lo, 0) + "~" + pct(hi, 0) + "), Bo" + R.bo + " 시리즈 승률 " + pct(sp)) + '"><div style="width:' + (x.p * 100).toFixed(1) + '%"></div><span class="ci" style="left:' + (lo * 100).toFixed(1) + "%;width:" + ((hi - lo) * 100).toFixed(1) + '%"></span><span class="mid"></span></div><div class="num">' + pct(x.p, 0) + "</div>";
+  }).join("") + '</div><div class="muted" style="margin-top:8px">세로선은 50%. 막대에 마우스를 올리면 Bo' + R.bo + " 시리즈 승률이 나옵니다.</div>";
+  $("sz-box-note").textContent = T[ci].name + ", " + R.mapsN[ci].toLocaleString() + "맵 평균 (" + yr + " 시즌 지표 기준)";
+  boxTable($("sz-box"), R.acc[ci], T[ci], R.mapsN[ci], true);
+  projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
+}
+
+/* box score table. lines: finished lines (sumLines); perMap: maps to divide counting stats by */
+function boxTable(el, lines, team, perMap, showReal) {
+  const ag = new Map(team.pl.map(p => [p.id, p.ag])), order = team.pl.map(p => p.id);
+  const rows = lines.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const m = perMap || 1, perM = perMap > 1;
+  const real = (id, k, f) => { const p = P.get(id); return showReal && p && p.s && !p.est ? '<span class="sub-real">실제 ' + f(p.s[k]) + "</span>" : ""; };
+  el.innerHTML = "<thead><tr><th>선수</th><th class=\"l\">요원</th><th>" + (perM ? "K / D / A (맵당)" : "K / D / A") + "</th><th>K/D</th><th>ACS</th><th>ADR</th><th>KAST</th><th>HS%</th><th>" + (perM ? "FK / FD (맵당)" : "FK / FD") + "</th><th>KPR</th><th>APR</th><th>" + (perM ? "3킬+ (맵당)" : "3킬+") + "</th><th>레이팅*</th></tr></thead><tbody>" +
+    rows.map(L => {
+      const a = AG[ag.get(L.id)], pid = P.has(L.id) ? L.id : null, multi = L.mk[3] + L.mk[4] + L.mk[5];
+      return "<tr><td>" + (pid ? '<span class="pname" data-pid="' + esc(pid) + '">' + esc(L.name) + "</span>" : esc(L.name)) + '</td><td class="l">' + (a ? esc(a.ko) : "-") + "</td>" +
+        "<td>" + (perM ? fx(L.k / m) + " / " + fx(L.d / m) + " / " + fx(L.a / m) : L.k + " / " + L.d + " / " + L.a) + "</td>" +
+        "<td>" + fx(L.kd, 2) + real(L.id, "kd", v => fx(v, 2)) + "</td><td>" + L.acs + real(L.id, "acs", v => fx(v, 0)) + "</td><td>" + L.adr + real(L.id, "adr", v => fx(v, 0)) + "</td><td>" + L.kastPct + "%" + real(L.id, "kast", v => fx(v, 0) + "%") +
+        "</td><td>" + L.hsPct + "%" + real(L.id, "hs", v => fx(v, 0) + "%") + "</td><td>" + (perM ? fx(L.fk / m, 2) + " / " + fx(L.fd / m, 2) : L.fk + " / " + L.fd) + real(L.id, "fkfd", v => "비율 " + fx(v, 2)) +
+        "</td><td>" + fx(L.kpr, 2) + real(L.id, "kpr", v => fx(v, 2)) + "</td><td>" + fx(L.apr, 2) + real(L.id, "apr", v => fx(v, 2)) + "</td><td>" + (perM ? fx(multi / m, 2) : multi) +
+        "</td><td><b>" + fx(L.rating, 2) + "</b>" + real(L.id, "r", v => fx(v, 2)) + "</td></tr>";
+    }).join("") + '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">* 레이팅은 VLR 공식이 아닌 대용 지표(평균 1.0). ' + (showReal ? "회색 숫자는 2023~26 실제 기록 가중 평균. " : "") + "요원은 실제 사용 기록에서 겹치지 않게 고른 조합.</caption>";
+}
+
+/* ------------------------------------------------------------------ charts */
+function barPath(x, y, w, h, r) { r = Math.min(r, w / 2, h); return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z"; }
+function placeChart(el, probs, poK) {
+  const W = Math.max(320, el.clientWidth || 560), H = 230, ml = 40, mr = 8, mt = 22, mb = 30, n = probs.length, iw = W - ml - mr, ih = H - mt - mb;
+  const top = Math.max(0.1, Math.ceil(Math.max(...probs) * 10) / 10), band = iw / n, bw = Math.max(4, Math.min(36, band - 4));
+  const y = v => mt + ih - v / top * ih;
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="정규 시즌 순위 확률 분포">';
+  [0, 0.5, 1].forEach(f => { const v = top * f; s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + Math.round(v * 100) + "%</text>"; });
+  const mx = probs.indexOf(Math.max(...probs));
+  probs.forEach((p, i) => {
+    const cx = ml + band * i + band / 2, h = Math.max(0, y(0) - y(p));
+    if (h > 0) s += '<path d="' + barPath(cx - bw / 2, y(p), bw, h, 4) + '" fill="var(--series-1)"/>';
+    s += '<text x="' + cx + '" y="' + (H - mb + 16) + '" text-anchor="middle">' + (i + 1) + "</text>";
+    if (i === mx) s += '<text class="lbl" x="' + cx + '" y="' + (y(p) - 6) + '" text-anchor="middle">' + pct(p) + "</text>";
+    s += '<rect class="hit" x="' + (ml + band * i) + '" y="' + mt + '" width="' + band + '" height="' + ih + '" data-tip="' + (i + 1) + "위: " + pct(p) + '"/>';
+  });
+  if (poK >= 2 && poK < n) { const x = ml + band * poK; s += '<line x1="' + x + '" x2="' + x + '" y1="' + (mt - 8) + '" y2="' + (mt + ih) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3"/><text x="' + (x - 4) + '" y="' + (mt - 10) + '" text-anchor="end">플레이오프 진출선</text>'; }
+  s += '<text x="' + (ml + iw / 2) + '" y="' + (H - 2) + '" text-anchor="middle">정규 시즌 순위</text></svg>';
+  el.innerHTML = s;
+}
+function projChart(el, ids, years) {
+  if (!ids.length) { el.innerHTML = ""; return; }
+  const W = Math.max(320, el.clientWidth || 560), H = 260, ml = 36, mr = 16, mt = 14, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
+  const series = ids.map(id => { const p = P.get(id), known = hasAge(p); const pts = [{ year: BASE_YEAR, ovr: p.ovr, age: ageOf(p) }];
+    for (let k = 1; k <= years; k++) { const a = known ? sim.projectPlayer(id, k).path[k - 1] : null; pts.push({ year: BASE_YEAR + k, ovr: a ? a.ovr : p.ovr, age: a ? a.age : null }); }
+    return { p, known, pts }; });
+  const all = series.flatMap(s => s.pts.map(q => q.ovr)), lo = Math.floor(Math.min(...all) - 2), hi = Math.ceil(Math.max(...all) + 2);
+  const x = yv => ml + (yv - BASE_YEAR) / years * iw, y = v => mt + ih - (v - lo) / (hi - lo) * ih;
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="선수별 지표 변화 예상">';
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v.toFixed(0) + "</text>"; }
+  for (let k = 0; k <= years; k++) s += '<text x="' + x(BASE_YEAR + k) + '" y="' + (H - 8) + '" text-anchor="middle">' + (BASE_YEAR + k) + "</text>";
+  series.forEach((se, i) => { s += '<polyline fill="none" stroke="' + SERIES[i] + '" stroke-width="2"' + (se.known ? "" : ' stroke-dasharray="4 4"') + ' points="' + se.pts.map(q => x(q.year) + "," + y(q.ovr)).join(" ") + '"/>'; });
+  series.forEach((se, i) => se.pts.forEach(q => {
+    s += '<circle cx="' + x(q.year) + '" cy="' + y(q.ovr) + '" r="4" fill="' + SERIES[i] + '" stroke="var(--surface-1)" stroke-width="2"/>';
+    s += '<circle class="hit" cx="' + x(q.year) + '" cy="' + y(q.ovr) + '" r="11" data-tip="' + esc(se.p.name + " " + q.year + ": 지표 " + q.ovr.toFixed(1) + (q.age ? " (만 " + q.age + "세)" : " (나이 미상, 변화 없음으로 처리)")) + '"/>';
+  }));
+  el.innerHTML = s + '</svg><div class="legend">' + series.map((se, i) => '<span><i style="background:' + SERIES[i] + '"></i>' + esc(se.p.name) + (se.known ? "" : ' <span class="muted">나이 미상(점선)</span>') + "</span>").join("") + "</div>";
+}
+function initTips() {
+  const tip = $("tip");
+  document.addEventListener("mousemove", e => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (!t) { tip.hidden = true; return; }
+    tip.textContent = t.dataset.tip; tip.hidden = false;
+    const w = tip.offsetWidth; tip.style.left = Math.min(window.innerWidth - w - 8, e.clientX + 12) + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+}
+function renderCal() {
+  if (!CAL) return;
+  const name = { kpr: "KPR", apr: "APR", adr: "ADR", acs: "ACS", kast: "KAST", hs: "HS%", kd: "K/D", fkfd: "FK/FD" };
+  $("cal-table").innerHTML = "<thead><tr><th>지표</th><th>실제 평균</th><th>측정 평균</th><th>실제 편차(SD)</th><th>측정 편차(SD)</th><th>상관계수 r</th></tr></thead><tbody>" +
+    Object.entries(CAL.stats).map(([k, v]) => "<tr><td>" + name[k] + "</td><td>" + v[0] + "</td><td>" + v[1] + "</td><td>" + v[2] + "</td><td>" + v[3] + "</td><td><b>" + v[4] + "</b></td></tr>").join("") +
+    '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">1부 선수 ' + CAL.n + "명 기준</caption>";
+}
+
+/* ------------------------------------------------------------------ match */
+function renderMapPickers() {
+  const bo = +$("m-bo").value, all = DATA.maps.all, prev = [...document.querySelectorAll("#m-maps select")].map(s => s.value);
+  $("m-maps").innerHTML = Array.from({ length: bo }, (_, i) => "<label>" + (i + 1) + '세트 맵<select data-map="' + i + '"><option value="">무작위 (맵 풀)</option>' + all.map(m => "<option>" + m + "</option>").join("") + "</select></label>").join("");
+  document.querySelectorAll("#m-maps select").forEach((s, i) => { if (prev[i]) s.value = prev[i]; });
+}
+function pickMaps(rnd) {
+  const chosen = [...document.querySelectorAll("#m-maps select")].map(s => s.value);
+  const left = DATA.maps.pool.filter(m => !chosen.includes(m)).sort(() => rnd() - 0.5);
+  return chosen.map(m => m || left.pop() || DATA.maps.pool[Math.floor(rnd() * DATA.maps.pool.length)]);
+}
+function matchTeams() {
+  const a = $("m-a").value, b = $("m-b").value, y = +$("m-year").value;
+  if (a === b) { $("m-msg").textContent = "서로 다른 팀을 고르세요."; return null; }
+  $("m-msg").textContent = "";
+  return [buildTeam(a, y), buildTeam(b, y)];
+}
+async function matchMany() {
+  const tm = matchTeams(); if (!tm) return; const [A, B] = tm, bo = +$("m-bo").value, N = 1000;
+  const btn = $("m-many"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed); const rnd = mulberry32(seed ^ 0x51ed);
+  const score = {}; let wa = 0, maps = 0, mw = 0; const rd = [0, 0]; let acc = [[], []];
+  for (let i = 0; i < N; i++) {
+    const s = sim.simulateSeries(A, B, { bo, maps: pickMaps(rnd) });
+    if (s.winner === 0) wa++; const k = s.series.join("-"); score[k] = (score[k] || 0) + 1;
+    s.maps.forEach(m => { maps++; if (m.winner === 0) mw++; rd[0] += m.score[0]; rd[1] += m.score[1]; });
+    acc[0].push(...s.box[0]); acc[1].push(...s.box[1]);
+    if (i % 100 === 99) { acc = acc.map(a => sim.sumLines(a)); $("m-msg").textContent = (i + 1) + " / " + N; await frame(); }
+  }
+  acc = acc.map(a => sim.sumLines(a));
+  $("m-msg").textContent = "시드 " + seed; btn.disabled = false;
+  const pa = wa / N, e = 1.96 * Math.sqrt(pa * (1 - pa) / N);
+  const keys = Object.keys(score).sort((a, b) => { const [a0, a1] = a.split("-").map(Number), [b0, b1] = b.split("-").map(Number); return (b0 - b1) - (a0 - a1); });
+  let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 시리즈 승률</div><div class="v">' + pct(pa) + '</div><div class="s">95% 범위 +-' + pct(e) + "</div></div>" +
+    '<div class="tile"><div class="k">' + esc(B.name) + ' 시리즈 승률</div><div class="v">' + pct(1 - pa) + '</div><div class="s">Bo' + bo + "</div></div>" +
+    '<div class="tile"><div class="k">' + esc(A.name) + ' 맵 승률</div><div class="v">' + pct(mw / maps) + '</div><div class="s">' + maps.toLocaleString() + "맵</div></div>" +
+    '<div class="tile"><div class="k">맵당 라운드</div><div class="v">' + fx(rd[0] / maps) + " : " + fx(rd[1] / maps) + '</div><div class="s">' + esc(A.name) + " : " + esc(B.name) + "</div></div></div>";
+  h += '<div class="card"><div class="card-h"><h3>세트 스코어 분포</h3><span class="muted">' + esc(A.name) + " 기준</span></div><div class=\"h2h\">" + keys.map(k => "<div>" + k + '</div><div class="bar" data-tip="' + k + ": " + pct(score[k] / N) + '"><div style="width:' + (score[k] / N * 100).toFixed(1) + '%"></div></div><div class="num">' + pct(score[k] / N) + "</div>").join("") + "</div></div>";
+  [0, 1].forEach(t => { h += '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + ' 측정 기록</h3><span class="muted">' + maps.toLocaleString() + '맵 평균</span></div><div class="scroll"><table class="data" id="mm' + t + '"></table></div></div>'; });
+  $("m-out").innerHTML = h;
+  [0, 1].forEach(t => boxTable($("mm" + t), acc[t], [A, B][t], maps, true));
+}
+function matchOne() {
+  const tm = matchTeams(); if (!tm) return; const [A, B] = tm, bo = +$("m-bo").value;
+  const seed = seedVal(); sim.reseed(seed);
+  const s = sim.simulateSeries(A, B, { bo, maps: pickMaps(mulberry32(seed ^ 0x51ed)) });
+  $("m-msg").textContent = "예시 1회 (시드 " + seed + "). 확률은 1,000회 측정을 보세요.";
+  const out = $("m-out");
+  const view = idx => {
+    const isAll = idx < 0, m = isAll ? null : s.maps[idx];
+    let h = '<div class="card"><div class="score-big"><span class="tn">' + esc(A.name) + "</span>" + s.series[0] + " : " + s.series[1] + '<span class="tn">' + esc(B.name) + "</span></div>" +
+      '<div class="maps-res"><div class="mapchip' + (isAll ? " active" : "") + '" data-view="-1">시리즈 합계</div>' +
+      s.maps.map((mm, i) => '<div class="mapchip' + (i === idx ? " active" : "") + '" data-view="' + i + '">' + esc(mm.map) + " <b>" + mm.score[0] + " - " + mm.score[1] + "</b></div>").join("") + "</div>";
+    if (m) {
+      const how = { elim: "K", time: "T", det: "S", defuse: "D" };
+      h += '<div class="muted">라운드별 승리 팀 (K 전멸, S 스파이크 폭발, D 해체, T 시간 종료)</div><div class="rounds">' +
+        m.rounds.map((r, i) => (i === 12 || (i >= 24 && i % 2 === 0) ? '<span class="sep"></span>' : "") + '<span class="r ' + (r.winner === 0 ? "a" : "b") + '" data-tip="' + esc((i + 1) + "라운드: " + (r.winner === 0 ? A.name : B.name) + " 승 (" + (r.atk === r.winner ? "공격" : "수비") + ", " + { elim: "전멸", time: "시간 종료", det: "스파이크 폭발", defuse: "스파이크 해체" }[r.how] + ") / 구매 " + r.buy.join(" vs ")) + '">' + how[r.how] + "</span>").join("") +
+        '</div><div class="legend"><span><i style="background:var(--series-1)"></i>' + esc(A.name) + '</span><span><i style="background:var(--series-2)"></i>' + esc(B.name) + "</span></div>";
+    }
+    h += "</div>";
+    [0, 1].forEach(t => { h += '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + '</h3><span class="muted">' + (isAll ? "시리즈 합계" : esc(m.map)) + '</span></div><div class="scroll"><table class="data" id="mb' + t + '"></table></div></div>'; });
+    out.innerHTML = h;
+    [0, 1].forEach(t => boxTable($("mb" + t), isAll ? s.box[t] : m.box[t], [A, B][t], 1, false));
+    out.querySelectorAll("[data-view]").forEach(c => c.onclick = () => view(+c.dataset.view));
+  };
+  view(s.maps.length === 1 ? 0 : -1);
+}
+
+/* ------------------------------------------------------------------ DB */
+const DBCOL = [
+  ["선수", p => p.name, "l"], ["현재 팀", p => curTeamOf(p.id) ? teamName(curTeamOf(p.id)) : "소속 없음", "l"], ["지역", p => REGION[p.region] || "", "l"], ["역할", p => ROLE[p.role], "l"], ["티어", p => p.tier],
+  ["나이", p => ageOf(p)], ["지표", p => p.ovr], ["2027 예상", p => projOvr(p, 1), 1], ["레이팅", p => realR(p), 2], ["ACS", p => p.s && !p.est ? p.s.acs : null, 0],
+  ["K/D", p => p.s && !p.est ? p.s.kd : null, 2], ["KPR", p => p.s && !p.est ? p.s.kpr : null, 2], ["ADR", p => p.s && !p.est ? p.s.adr : null, 0], ["KAST", p => p.s && !p.est ? p.s.kast : null, 0], ["HS%", p => p.s && !p.est ? p.s.hs : null, 0], ["맵", p => p.maps]
+];
+let dbSort = { c: 8, dir: -1 };
+function renderDB() {
+  const list = filterPlayers("db");
+  const col = DBCOL[dbSort.c], val = p => { const v = col[1](p); return v == null ? (dbSort.dir < 0 ? -1e9 : 1e9) : v; };
+  list.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y) : x - y) * dbSort.dir; });
+  const show = list.slice(0, 300);
+  $("db-count").textContent = list.length.toLocaleString() + "명" + (list.length > 300 ? " (상위 300명 표시)" : "");
+  $("db-table").innerHTML = "<thead><tr>" + DBCOL.map((c, i) => '<th data-c="' + i + '" class="' + (c[2] === "l" ? "l " : "") + (i === dbSort.c ? "sorted" : "") + '">' + c[0] + (i === dbSort.c ? (dbSort.dir < 0 ? " v" : " ^") : "") + "</th>").join("") + "</tr></thead><tbody>" +
+    show.map(p => '<tr class="click" data-pid="' + esc(p.id) + '">' + DBCOL.map(c => { const v = c[1](p); return '<td class="' + (c[2] === "l" ? "l" : "") + '">' + (v == null ? "-" : typeof c[2] === "number" ? fx(v, c[2]) : esc(v)) + (c[0] === "선수" && p.est ? ' <span class="badge">추정</span>' : "") + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
+  $("db-table").querySelectorAll("th").forEach(th => th.onclick = () => { const c = +th.dataset.c; dbSort = { c, dir: dbSort.c === c ? -dbSort.dir : (DBCOL[c][2] === "l" ? 1 : -1) }; renderDB(); });
+}
+
+/* ------------------------------------------------------------------ player modal */
+async function openPlayer(id) {
+  const p = P.get(id); if (!p) return;
+  const known = hasAge(p), ct = curTeamOf(id), inCur = rosterOf(curKey).includes(id), full = !rosterOf(curKey).includes(null);
+  const attrs = [["조준", "aim"], ["화력", "fire"], ["진입", "entry"], ["유틸", "util"], ["꾸준함", "cons"], ["경험", "exp"]];
+  let h = "<h2>" + esc(p.name) + ' <span class="ovr" title="실제 기록으로 계산한 종합 지표">' + p.ovr + "</span>" + (p.est ? ' <span class="badge">실제 기록 없음, 평균값으로 계산</span>' : "") + "</h2>" +
+    '<div class="muted">현재 팀 ' + esc(ct ? teamName(ct) : "소속 없음") + " / " + esc(p.league || "") + " / " + esc(p.nat || "") + "</div>" +
+    '<div class="kv"><div><span>역할</span>' + ROLE[p.role] + "</div><div><span>나이 (2026.11.19 기준)</span>" + (known ? ageOf(p) + "세" : "미상") + "</div><div><span>주 요원</span>" + esc((p.topag || []).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ") || "-") + "</div><div><span>기록에 쓴 맵 수</span>" + p.maps + "</div><div><span>최근 레이팅 추세</span>" + (p.trend > 0 ? "+" : "") + fx(p.trend, 3) + "</div></div>";
+  h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + '"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
+    '<div><h3 style="margin-bottom:8px">지표 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>지표</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + p.ovr + "</td></tr>" +
+      sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + q.ovr.toFixed(1) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
+  if (p.s && !p.est) h += '<h3 style="margin-top:14px">실제 기록 (가중 평균)</h3><div class="kv">' + [["레이팅", "r", 2], ["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 1], ["ADR", "adr", 0], ["KPR", "kpr", 2], ["APR", "apr", 2], ["FK/FD", "fkfd", 2], ["HS%", "hs", 0]].map(([k, f, d]) => "<div><span>" + k + "</span>" + fx(p.s[f], d) + "</div>").join("") + "</div>";
+  if (p.car && p.car.length) h += '<h3 style="margin-top:14px">경력</h3><ul class="muted">' + p.car.map(c => "<li>" + esc(c) + "</li>").join("") + "</ul>";
+  h += '<h3 style="margin-top:14px">대회별 기록</h3><div id="pm-ev" class="scroll muted">불러오는 중...</div>';
+  h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + "</button></div>";
+  $("modal-body").innerHTML = h; $("modal").hidden = false;
+  try {
+    if (!RAW) { const [r, ev] = await Promise.all([fetch("data/raw_event_stats.json").then(r => r.json()), fetch("data/event_names.json").then(r => r.json())]); RAW = { r, ev: ev.EVN || {} }; }
+    const evs = RAW.r[id] || [], box = $("pm-ev"); if (!box) return;
+    box.classList.remove("muted");
+    box.innerHTML = evs.length ? '<table class="data"><thead><tr><th>대회</th><th>맵</th><th>레이팅</th><th>ACS</th><th>K/D</th><th>KAST</th><th>ADR</th><th>KPR</th><th>APR</th><th>FK/FD</th><th>HS%</th><th class="l">요원</th></tr></thead><tbody>' +
+      evs.map(e => "<tr><td>" + esc(RAW.ev[e.ev] || e.ev) + "</td><td>" + e.s.maps + "</td><td>" + fx(e.s.r, 2) + "</td><td>" + fx(e.s.acs, 0) + "</td><td>" + fx(e.s.kd, 2) + "</td><td>" + fx(e.s.kast, 0) + "%</td><td>" + fx(e.s.adr, 0) + "</td><td>" + fx(e.s.kpr, 2) + "</td><td>" + fx(e.s.apr, 2) + "</td><td>" + fx(e.s.fkfd, 2) + "</td><td>" + fx(e.s.hs, 0) + '%</td><td class="l">' + esc((e.ag || []).slice(0, 3).map(a => a[0] + " " + Math.round(a[1]) + "%").join(", ")) + "</td></tr>").join("") + "</tbody></table>"
+      : "기록 없음";
+  } catch (e) { const box = $("pm-ev"); if (box) box.textContent = "대회 기록을 불러오지 못했습니다."; }
+}
+function closeModal() { $("modal").hidden = true; }
+
+load().catch(e => { $("loading").textContent = "데이터를 불러오지 못했습니다: " + e.message + " (로컬에서는 파일을 직접 열지 말고 간단한 웹 서버로 실행하세요)"; console.error(e); });
+})();

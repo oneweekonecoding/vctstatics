@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VCT 로스터 성적 측정기</title>
+<meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>VCT 로스터 성적 측정기</h1>
+    <span class="sub">2023~2026 실제 기록 기반 / 2026 Champions 종료 시점 로스터</span>
+  </div>
+  <div class="global">
+    <label>시드 (같은 값이면 같은 결과) <input id="g-seed" type="number" placeholder="무작위" min="0"></label>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="roster" role="tab">로스터 편집</button>
+  <button class="tab" data-tab="season" role="tab">시즌 측정</button>
+  <button class="tab" data-tab="match" role="tab">맞대결 측정</button>
+  <button class="tab" data-tab="db" role="tab">선수 DB</button>
+  <button class="tab" data-tab="about" role="tab">측정 방법</button>
+</nav>
+
+<div id="loading" class="loading">데이터를 불러오는 중...</div>
+
+<main id="app" hidden>
+<!-- ===================== 1. 로스터 편집 ===================== -->
+<section id="tab-roster" class="tabpane active">
+  <div class="grid-ed">
+    <div class="card">
+      <div class="card-h"><h2>팀 찾기</h2><span class="muted" id="t-count"></span></div>
+      <div class="row wrap gap">
+        <input id="t-q" class="grow" type="search" placeholder="팀 이름 또는 선수 닉네임">
+        <select id="t-league"><option value="">전체 리그</option></select>
+        <label class="check"><input id="t-edited" type="checkbox"> 수정한 팀만</label>
+      </div>
+      <div class="list tall" id="t-list"></div>
+      <div class="row gap" style="margin-top:10px">
+        <button id="t-resetall" class="ghost small">모든 수정 되돌리기</button>
+        <button id="t-share" class="ghost small">수정 내용 링크 복사</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-h">
+          <div><h2 id="e-title">-</h2><div class="muted" id="e-sub"></div></div>
+          <div class="row gap"><button id="e-reset" class="ghost small">원래 로스터로</button></div>
+        </div>
+        <div class="scroll"><table class="data" id="e-table"></table></div>
+        <div id="e-sum" class="muted" style="margin-top:8px"></div>
+        <div id="e-msg" class="note" hidden></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>선수 검색 후 추가</h2><span class="muted">다른 팀 선수를 추가하면 그 팀에서 빠집니다</span></div>
+        <div class="row wrap gap">
+          <input id="s-q" class="grow" type="search" placeholder="닉네임, 팀, 국적 검색">
+          <select id="s-tier"><option value="">전체 티어</option><option value="1">1부</option><option value="2">2부</option></select>
+          <select id="s-region"><option value="">전체 지역</option></select>
+          <select id="s-role"><option value="">전체 역할</option></select>
+          <select id="s-status"><option value="">전체 소속</option><option value="VCT">VCT</option><option value="T2">Challengers</option><option value="FA">FA</option></select>
+        </div>
+        <div class="list" id="s-list"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 2. 시즌 측정 ===================== -->
+<section id="tab-season" class="tabpane">
+  <div class="card">
+    <div class="card-h"><h2>시즌 측정</h2><span class="muted">로스터 편집 탭에서 바꾼 로스터가 그대로 반영됩니다</span></div>
+    <div class="row wrap gap settings">
+      <label>리그 <select id="o-league"></select></label>
+      <label>시즌
+        <select id="o-year">
+          <option value="0">2026 (현재 기록)</option>
+          <option value="1">2027 (나이 반영 1년 뒤)</option>
+          <option value="2">2028 (2년 뒤)</option>
+          <option value="3">2029 (3년 뒤)</option>
+        </select>
+      </label>
+      <label>경기 방식
+        <select id="o-bo"><option value="1">Bo1</option><option value="3" selected>Bo3</option></select>
+      </label>
+      <label>리그 형식
+        <select id="o-double"><option value="0">풀리그 1회</option><option value="1">풀리그 2회</option></select>
+      </label>
+      <label>플레이오프
+        <select id="o-po"><option value="0">없음</option><option value="4">상위 4팀</option><option value="6" selected>상위 6팀</option><option value="8">상위 8팀</option></select>
+      </label>
+      <label>팀 조합당 측정 맵 수
+        <select id="o-maps"><option value="100">100맵 (빠름)</option><option value="200" selected>200맵</option><option value="500">500맵 (정밀)</option></select>
+      </label>
+    </div>
+    <div class="row gap">
+      <button id="run-season" class="primary">측정 실행</button>
+      <div class="progress" id="season-prog" hidden><div></div></div>
+      <span id="season-msg" class="muted"></span>
+    </div>
+  </div>
+
+  <div id="season-out" hidden>
+    <div class="card">
+      <div class="card-h"><h3>리그 측정 결과</h3><span class="muted" id="sz-table-note"></span></div>
+      <div class="scroll"><table class="data" id="sz-table"></table></div>
+      <div class="muted" style="margin-top:6px">행을 누르면 아래에 그 팀의 상세 결과가 나옵니다.</div>
+    </div>
+    <div class="card focus-h">
+      <label>상세 볼 팀 <select id="sz-focus"></select></label>
+    </div>
+    <div class="tiles" id="sz-tiles"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h3>정규 시즌 순위 분포</h3></div>
+        <div id="sz-place" class="viz"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>상대별 맵 승률</h3><span class="muted">막대 끝 선은 95% 오차 범위</span></div>
+        <div id="sz-h2h" class="viz"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>선수별 측정 기록</h3><span class="muted" id="sz-box-note"></span></div>
+      <div class="scroll"><table class="data" id="sz-box"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>선수별 지표 변화 예상</h3><span class="muted">생년월일이 확인된 선수만 나이 곡선 적용</span></div>
+      <div id="sz-proj" class="viz"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 3. 맞대결 ===================== -->
+<section id="tab-match" class="tabpane">
+  <div class="card">
+    <div class="card-h"><h2>맞대결 측정</h2><span class="muted">편집한 로스터 기준</span></div>
+    <div class="row wrap gap settings">
+      <label class="grow">팀 A <select id="m-a"></select></label>
+      <label class="grow">팀 B <select id="m-b"></select></label>
+      <label>시즌
+        <select id="m-year"><option value="0">2026</option><option value="1">2027</option><option value="2">2028</option><option value="3">2029</option></select>
+      </label>
+      <label>방식
+        <select id="m-bo"><option value="1">Bo1</option><option value="3" selected>Bo3</option><option value="5">Bo5</option></select>
+      </label>
+    </div>
+    <div class="row wrap gap settings" id="m-maps"></div>
+    <div class="row gap">
+      <button id="m-many" class="primary">1,000회 측정</button>
+      <button id="m-one">경기 1회 예시 보기</button>
+      <span id="m-msg" class="muted"></span>
+    </div>
+  </div>
+  <div id="m-out"></div>
+</section>
+
+<!-- ===================== 4. 선수 DB ===================== -->
+<section id="tab-db" class="tabpane">
+  <div class="card">
+    <div class="card-h"><h2>선수 DB</h2><span class="muted" id="db-count"></span></div>
+    <div class="row wrap gap">
+      <input id="db-q" class="grow" type="search" placeholder="닉네임, 팀, 국적 검색">
+      <select id="db-tier"><option value="">전체 티어</option><option value="1">1부</option><option value="2">2부</option></select>
+      <select id="db-region"><option value="">전체 지역</option></select>
+      <select id="db-role"><option value="">전체 역할</option></select>
+      <select id="db-status"><option value="">전체 소속</option><option value="VCT">VCT</option><option value="T2">Challengers</option><option value="FA">FA</option></select>
+      <label class="check"><input id="db-real" type="checkbox" checked> 실제 기록 있는 선수만</label>
+    </div>
+    <div class="scroll tall"><table class="data sortable" id="db-table"></table></div>
+  </div>
+</section>
+
+<!-- ===================== 5. 측정 방법 ===================== -->
+<section id="tab-about" class="tabpane">
+  <div class="card prose">
+    <h2>측정 방법</h2>
+    <h3>1. 입력 데이터</h3>
+    <ul>
+      <li>선수 2,344명의 2023~2026 대회별 실제 기록(vlr.gg, Liquipedia 공개 기록) 3,325건. 최근 대회와 국제전일수록 가중치가 큽니다.</li>
+      <li>맵 수가 적은 선수는 리그 평균 쪽으로 당겨서(축소 추정) 표본이 적은 선수가 과대평가되지 않게 합니다. 2부 기록은 1부 기준으로 할인합니다.</li>
+      <li>실제 기록이 없는 선수는 <b>추정</b> 표시가 붙고 평균 기록으로 계산됩니다.</li>
+    </ul>
+    <h3>2. 라운드 엔진</h3>
+    <ul>
+      <li>맵마다 라운드를 하나씩 진행합니다. 경제(피스톨, 에코, 하프, 풀바이), 1대1 교전, 트레이드, 스파이크 설치와 해체, 열세일 때의 세이브를 처리합니다.</li>
+      <li>교전 승률은 두 선수 실력 차이의 로지스틱 함수입니다. 실력은 실제 기록(HS%, KPR, K/D, ACS, ADR, FK/FD, APR, KAST, 레이팅)에서 계산한 지표입니다.</li>
+      <li>라운드 첫 교전은 두 선수의 실제 FK/FD 비율로, 헤드샷은 실제 HS%로, 어시스트는 실제 APR로 정합니다.</li>
+      <li>컨디션 난조나 연승 보너스 같은 게임 규칙, 감독 보정, 맵 숙련 보정은 쓰지 않습니다. 결과의 차이는 선수 기록과 라운드 안의 우연에서만 나옵니다.</li>
+    </ul>
+    <h3>3. 보정 결과</h3>
+    <p>1부 48팀 모두가 서로 3맵씩 붙는 측정을 돌려, 선수별 측정값과 실제 기록을 비교한 결과입니다. 교전 스케일은 측정값의 선수 간 편차가 실제 편차와 같아지는 값(80)으로 정했습니다.</p>
+    <div class="scroll"><table class="data compact" id="cal-table"></table></div>
+    <p class="muted">다시 돌리려면 저장소에서 <code>node tools/calibrate.js '{"duelScale":80,"measure":true}'</code></p>
+    <h3>4. 시즌 측정</h3>
+    <ul>
+      <li>리그의 모든 팀 조합마다 라운드 엔진으로 지정한 맵 수(맵 풀 7개를 돌아가며)를 돌려 맵 승률을 잽니다. 개인 기록도 이 경기들에서 모읍니다.</li>
+      <li>그 맵 승률로 리그 전체를 20,000번 진행해 순위, 플레이오프 진출, 우승 확률을 셉니다. 동률은 맵 득실, 그다음 무작위로 가립니다.</li>
+      <li>맵 승률 옆의 95% 범위는 측정 맵 수에서 오는 표본 오차입니다. 맵 수를 늘리면 좁아집니다.</li>
+    </ul>
+    <h3>5. 몇 년 뒤 시즌</h3>
+    <ul>
+      <li>생년월일이 확인된 선수는 나이별 성장 한도(21세 이하 연 +4 ~ 28세 이상 0)와 노화 하락(25세부터 연 0.15, 29세 이상 1.3~2.0)을 적용합니다. 성장 한도는 최근 시즌 레이팅 추세로 정한 상한까지입니다.</li>
+      <li>생년월일이 없는 선수(주로 2부)는 지표를 그대로 둡니다.</li>
+      <li>이적, 은퇴, 메타 변화는 반영하지 않습니다. 같은 해의 다른 팀에도 같은 규칙을 적용합니다.</li>
+    </ul>
+    <h3>6. 한계</h3>
+    <ul>
+      <li>선수 기록은 과거 소속 팀에서 낸 기록이 섞여 있어, 팀 전력과 개인 기록이 완전히 분리되지 않습니다.</li>
+      <li>맵별, 공수별 실제 기록이 없어 모든 맵을 같은 조건으로 봅니다.</li>
+      <li>레이팅은 VLR 공식이 공개되어 있지 않아 KPR, 생존, ADR, KAST, APR로 만든 대용 지표(평균 1.0)입니다.</li>
+      <li>빈 자리는 평균 기록, 지표 68의 대체 선수로 채웁니다.</li>
+    </ul>
+    <p class="muted">팬이 만든 비공식 도구입니다. VALORANT와 VCT는 Riot Games의 상표입니다.</p>
+  </div>
+</section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <button class="modal-x ghost" id="modal-x" aria-label="닫기">X</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<div id="tip" class="tip" hidden></div>
+
+<footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
+
+<script src="engine/sim_core.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

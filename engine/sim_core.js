@@ -1,0 +1,252 @@
+/* VCT MANAGE 2.0 - sim_core.js
+   Standalone port of the game's match model, with no browser or game globals.
+   Runs in Node 18+ and in browsers (ES2020). Load the JSON files in ../data and pass them to createSim().
+
+   What it does
+   - simulateMap(teamA, teamB, opts): one map, round by round, with economy, duels, plant/defuse,
+     and a per-player box score: K/D/A, ACS, ADR, KAST, HS%, FK/FD, KPR/APR, rating proxy.
+   - simulateSeries(teamA, teamB, {bo}): Bo1/3/5 with summed box scores.
+   - simulateLeague(teamKeys, {runs, bo, double}): round robin many times -> expected wins, finish odds.
+   - projectPlayer / projectRoster(ids, years): next-season OVR projection from age and potential.
+
+   Where each part comes from in the game (see reference_source.js)
+   - duel odds:          mpHostRound (logistic on power gap / 12) + rating() modifiers
+   - player power:       mpPow (0.45 OVR + aim/fire/entry/util/cons mix)
+   - economy:            mpHostRound buy rules (pistol / eco / half / full) and buy penalties
+   - box score:          msKill / msRoundEnd, replaced here by the public combat-score rules
+   - upset model:        UPSET / offDay / upsetP (team "form" for the day)
+   - aging / potential:  potOf / agePass, made deterministic
+*/
+(function (root) {
+"use strict";
+
+function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+function createSim(data, cfg) {
+  cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
+    dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13 }, cfg || {});
+  /* measure: true switches four rules to read players' real records directly (first duel from real FK/FD, HS% from real HS%,
+     assists from real APR, and saves when a side is down 2+). Set by the web app; off keeps the original game behaviour. */
+  /* measurement mode: dayForm false (no game "off day" upsets), streakBonus 0 (no momentum), useCoach false (no coach bonus) */
+  let rnd = mulberry32(cfg.seed);
+  const R = () => rnd();
+  const gauss = () => { let u = 0, v = 0; while (!u) u = R(); while (!v) v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const pick = a => a[Math.floor(R() * a.length)];
+
+  const P = new Map(data.players.map(p => [p.id, p]));
+  const TEAMS = new Map();
+  (data.teams || []).forEach(t => TEAMS.set(t.key, { key: t.key, name: t.name, region: t.region, tier: 1, roster: t.roster.slice(0, 5) }));
+  (data.t2teams || []).forEach(t => { const k = "t2:" + t.n; TEAMS.set(k, { key: k, name: t.n, region: t.r, league: t.lg, tier: 2, roster: t.ros.slice(0, 5) }); });
+  const AG = data.agents || [];
+  const UPSET = (data.tactics && data.tactics.UPSET) || { basic: { S: 5.6, sd: 2.4, p: 0.24 } };
+  const COACH = new Map(((data.coaches && data.coaches.t1) || []).map(c => [c.team, c]).concat(((data.coaches && data.coaches.t2) || []).map(c => ["t2:" + c.t2n, c])));
+
+  /* ---------- players ---------- */
+  const PRIOR = { r: 0.97, acs: 196, kd: 0.98, kast: 71, adr: 129, kpr: 0.69, apr: 0.28, fkfd: 1.0, hs: 28 };
+  function player(id, over) {
+    const p = typeof id === "object" ? id : P.get(id); if (!p) throw new Error("unknown player " + id);
+    const A = p.A || { aim: 50, fire: 50, entry: 50, util: 50, cons: 50, exp: 50 };
+    const s = Object.assign({}, PRIOR, p.s || {});
+    return Object.assign({ id: p.id, name: p.name, role: p.role, ovr: p.ovr, A, s, prof: p.prof || [], topag: p.topag || [] }, over || {});
+  }
+  /* mpPow: the duel strength used by the 1v1 engine */
+  const pow = p => 0.45 * p.ovr + 0.2 * p.A.aim + 0.12 * p.A.fire + 0.08 * p.A.entry + 0.07 * p.A.util + 0.08 * p.A.cons;
+
+  /* agent comp: each player's best agent (by proficiency) without duplicates, trying to cover the 4 roles */
+  function pickComp(list) {
+    const used = new Set(), roles = {}, out = {};
+    const order = list.slice().sort((a, b) => (a.role === "flex") - (b.role === "flex"));
+    order.forEach(p => {
+      let best = -1, bv = -1e9;
+      AG.forEach((a, i) => { if (used.has(i)) return; const v = (p.prof[i] || 20) - (roles[a.role] ? 12 * roles[a.role] : 0) + (p.topag[0] === a.en ? 6 : 0); if (v > bv) { bv = v; best = i; } });
+      used.add(best); roles[AG[best].role] = (roles[AG[best].role] || 0) + 1; out[p.id] = best;
+    });
+    return out;
+  }
+
+  function team(keyOrIds, opts) {
+    opts = opts || {};
+    let name = opts.name || "Custom", ids = keyOrIds, key = opts.key || null, region = null;
+    if (typeof keyOrIds === "string") { const t = TEAMS.get(keyOrIds); if (!t) throw new Error("unknown team " + keyOrIds); ids = t.roster; name = t.name; key = t.key; region = t.region; }
+    const pl = ids.slice(0, 5).map(id => player(id, opts.over && opts.over[typeof id === "object" ? id.id : id]));
+    /* rosters with fewer than 5 players get a generic stand-in (OVR 68) so a map can still be played */
+    while (pl.length < 5) pl.push(player({ id: "standin" + pl.length + ":" + name, name: "Stand-in " + (pl.length + 1), role: "flex", ovr: 68, A: { aim: 45, fire: 45, entry: 45, util: 45, cons: 45, exp: 40 } }));
+    const comp = opts.comp || pickComp(pl);
+    pl.forEach(p => { p.ag = comp[p.id]; p.agRole = AG[p.ag] ? AG[p.ag].role : p.role; p.agMod = ((p.prof[p.ag] || 50) - 60) / 12; });
+    const co = opts.coach || (key && COACH.get(key)) || null;
+    return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
+  }
+
+  /* ---------- team "form" for the day (upset model) ---------- */
+  function strength(T) { return T.ovr + (cfg.useCoach && T.coach ? Math.min(2, ((T.coach.y || 0) + (T.coach.intl || 0)) / 8) : 0); }
+  function dayForm(A, B) {
+    const U = UPSET[cfg.difficulty] || UPSET.basic, g = strength(A) - strength(B);
+    const off = gap => gap > 0 && R() < U.p ? -Math.min(7, 2.6 + gap * 0.45) : 0;
+    return [gauss() * U.sd * 0.35 + off(g) * 0.5, gauss() * U.sd * 0.35 + off(-g) * 0.5];
+  }
+
+  /* ---------- one map ---------- */
+  const KB = [0, 150, 130, 110, 90, 70];            // kill bonus by enemies alive at the kill (5..1)
+  const MKB = [0, 0, 50, 100, 150, 200];            // multi-kill bonus
+  function newLine(p) { return { id: p.id, name: p.name, role: p.role, agent: AG[p.ag] ? AG[p.ag].en : null, rounds: 0, k: 0, d: 0, a: 0, fk: 0, fd: 0, hs: 0, dmg: 0, cs: 0, kast: 0, mk: [0, 0, 0, 0, 0, 0], clutchW: 0 }; }
+
+  function simulateMap(A, B, opts) {
+    opts = Object.assign({ map: "Ascent", startAtk: R() < 0.5 ? 0 : 1, form: null }, opts || {});
+    const T = [A, B], box = [A.pl.map(newLine), B.pl.map(newLine)];
+    const form = opts.form || (cfg.dayForm ? dayForm(A, B) : [0, 0]);
+    const mapMod = [0, 1].map(i => ((T[i].mapProf[opts.map] != null ? T[i].mapProf[opts.map] : 55) - 55) / 12);
+    const score = [0, 0], cash = [800, 800], lossN = [0, 0], streak = [0, 0], rounds = [];
+    let rn = 0;
+    while (true) {
+      const half = rn < 12 ? 0 : rn < 24 ? 1 : (rn % 2);
+      const atk = half === 0 ? opts.startAtk : 1 - opts.startAtk, def = 1 - atk;
+      if (rn === 12 || (rn >= 24 && rn % 2 === 0 && rn === 24)) { cash[0] = cash[1] = 800; lossN[0] = lossN[1] = 0; }
+      const buy = [0, 1].map(t => (rn === 0 || rn === 12) ? "pistol" : rn >= 24 ? "full" : cash[t] >= 3400 ? "full" : cash[t] >= 2000 ? "half" : "eco");
+      [0, 1].forEach(t => { cash[t] = Math.max(0, cash[t] - (buy[t] === "pistol" ? 800 : buy[t] === "full" ? Math.min(cash[t], 3900) : buy[t] === "half" ? Math.round(cash[t] * 0.8) : Math.min(cash[t], 400))); });
+      const bm = t => buy[t] === "eco" ? -10 : buy[t] === "half" ? -3.5 : 0;
+      const mod = [0, 1].map(t => bm(t) + form[t] + mapMod[t] + Math.min(1, streak[t] * cfg.streakBonus) + (t === def ? cfg.defBonus : 0) + (opts.mod ? opts.mod[t] || 0 : 0));
+      const alive = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], rk = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], ra = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], kastF = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+      const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
+      const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
+      /* who takes the next fight: entry-heavy first contact, then players who take more duels in real life (KPR) */
+      const pickW = (tm, isFirst) => { const a = alive[tm]; const w = a.map(i => { const p = T[tm].pl[i]; return isFirst ? (p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20) : 30 + p.A.aim * 0.3 + p.s.kpr * 60; }); let s = w.reduce((x, y) => x + y, 0), r = R() * s; for (let j = 0; j < a.length; j++) { r -= w[j]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
+      while (winner < 0) {
+        if (!plant && t >= plantAt && alive[atk].length >= Math.max(1, alive[def].length - 1)) plant = { t };
+        if (!plant && t > 100) { winner = def; how = "time"; break; }
+        if (cfg.measure) {
+          const na = alive[atk].length, nd = alive[def].length;
+          if (!plant && t >= plantAt + 12 && na <= nd - cfg.saveGap) { winner = def; how = "time"; break; }        /* attackers save */
+          if (plant && nd <= na - cfg.saveGap && R() < cfg.saveRate) { winner = atk; how = "det"; break; }          /* defenders save */
+        }
+        if (plant && t > plant.t + 45) { winner = atk; how = "det"; break; }
+        /* trade fights: right after a kill the killer is often swung on by a teammate of the victim */
+        let ia = pickW(atk, first), id = pickW(def, first);
+        if (tradeNext) { if (tradeNext.tm === atk && alive[atk].includes(tradeNext.i)) ia = tradeNext.i; if (tradeNext.tm === def && alive[def].includes(tradeNext.i)) id = tradeNext.i; tradeNext = null; }
+        const pa = T[atk].pl[ia], pd = T[def].pl[id];
+        const lone = alive[atk].length === 1 && alive[def].length >= 2 ? 1 : alive[def].length === 1 && alive[atk].length >= 2 ? -1 : 0;
+        const num = (alive[atk].length - alive[def].length) * (lone ? 0.6 : 1.8);
+        const comp = lone === 1 ? (pa.A.cons - 55) / 20 : lone === -1 ? -(pd.A.cons - 55) / 20 : 0;
+        const entry = first ? (pa.A.entry - 50) * 0.05 + (pa.agRole === "duelist" ? 1.5 : 0) : 0;
+        const x = cfg.measure && first
+          ? Math.log(Math.max(0.3, pa.s.fkfd) / Math.max(0.3, pd.s.fkfd)) + (mod[atk] - mod[def] + (R() - 0.5) * 6) / cfg.duelScale   /* first duel: real FK/FD odds */
+          : (pow(pa) - pow(pd) + pa.agMod - pd.agMod + mod[atk] - mod[def] + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
+        const aWin = R() < 1 / (1 + Math.exp(-x)), kt = aWin ? atk : def, vt = 1 - kt, ki = aWin ? ia : id, vi = aWin ? id : ia;
+        const enemiesAlive = alive[vt].length;
+        alive[vt] = alive[vt].filter(i => i !== vi);
+        const K = box[kt][ki], V = box[vt][vi], kp = T[kt].pl[ki];
+        K.k++; V.d++; rk[kt][ki]++; kastF[kt][ki] = 1; K.cs += (KB[enemiesAlive] || 70) * cfg.killBonusScale;
+        if (R() < Math.max(0.08, Math.min(0.6, kp.s.hs / 100 + (cfg.measure ? 0 : (kp.A.aim - 50) * 0.0015)))) K.hs++;
+        if (first) { K.fk++; V.fd++; first = false; }
+        deaths.push({ tm: vt, i: vi, by: [kt, ki], t });
+        deaths.forEach(d => { if (d.by[0] === vt && d.by[1] === vi && t - d.t <= cfg.tradeWindow) kastF[d.tm][d.i] = 1; });   /* traded */
+        const mates = alive[kt].filter(i => i !== ki); let n = 0;
+        mates.forEach(m => { if (n >= 2) return; const mp = T[kt].pl[m]; const pr = cfg.measure ? cfg.apK * (0.12 + mp.s.apr) * (0.9 + mp.A.util / 500) : ({ initiator: 0.5, controller: 0.4, sentinel: 0.3, duelist: 0.22 }[mp.agRole] || 0.35) * (0.6 + mp.s.apr) * (0.8 + mp.A.util / 200) * 0.5; if (R() < pr) { box[kt][m].a++; ra[kt][m]++; kastF[kt][m] = 1; n++; } });
+        if (!alive[atk].length) { winner = def; how = plant ? "defuse" : "elim"; break; }
+        if (!alive[def].length) { winner = atk; how = "elim"; break; }
+        if (R() < cfg.tradeRate) { tradeNext = { tm: kt, i: ki }; t += 0.5 + R() * 2.5; } else t += cfg.measure ? 2.5 + R() * (plant ? 6 : cfg.gapPre) : 2.5 + R() * (plant ? 6 : 10);
+      }
+      /* damage and combat score: kills carry ~140 dmg, assists 30-60, plus chip damage tuned to each player's real ADR */
+      [0, 1].forEach(tm => T[tm].pl.forEach((p, i) => {
+        const L = box[tm][i], k = rk[tm][i], a = ra[tm][i], survived = alive[tm].includes(i);
+        const chipMean = Math.max(8, p.s.adr - p.s.kpr * 135 - p.s.apr * 40);
+        const dmg = Math.round(k * (120 + R() * 30) + a * (30 + R() * 30) + chipMean * (0.3 + R() * 1.4));
+        L.dmg += dmg; L.cs += dmg + MKB[Math.min(5, k)] + (a && !k ? 25 * a : 0); L.rounds++; L.mk[Math.min(5, k)]++;
+        if (survived || kastF[tm][i]) L.kast++;
+      }));
+      score[winner]++; streak[winner] = Math.max(0, streak[winner]) + 1; streak[1 - winner] = 0;
+      cash[winner] += 3000 + alive[winner].length * 0; lossN[winner] = 0; lossN[1 - winner] = Math.min(3, lossN[1 - winner] + 1);
+      cash[1 - winner] += 1900 + 500 * (lossN[1 - winner] - 1);
+      [0, 1].forEach(tm => { cash[tm] = Math.min(9000, cash[tm] + rk[tm].reduce((x, y) => x + y, 0) * 200); });
+      rounds.push({ rn, atk, winner, how, buy });
+      rn++;
+      const [a, b] = score;
+      if ((a >= 13 || b >= 13) && Math.abs(a - b) >= 2) break;
+      if (rn > 60) break;
+    }
+    return { map: opts.map, score, winner: score[0] > score[1] ? 0 : 1, rounds, box: box.map(side => side.map(finishLine)) };
+  }
+  function finishLine(L) {
+    const r = Math.max(1, L.rounds);
+    const o = Object.assign({}, L, { acs: Math.round(L.cs / r), adr: Math.round(L.dmg / r), kpr: +(L.k / r).toFixed(3), apr: +(L.a / r).toFixed(3), kd: +(L.d ? L.k / L.d : L.k).toFixed(2),
+      kastPct: Math.round(L.kast / r * 100), hsPct: L.k ? Math.round(L.hs / L.k * 100) : 0 });
+    /* rating proxy (not VLR's formula): 1.0 is average, built from the same inputs public ratings use */
+    o.rating = +(0.35 * (o.kpr / 0.72) + 0.2 * ((1 - L.d / r) / 0.28) + 0.2 * (o.adr / 135) + 0.15 * (o.kastPct / 72) + 0.1 * ((o.apr + 0.1) / 0.38)).toFixed(2);
+    return o;
+  }
+  function sumLines(lines) {
+    const out = {}; lines.forEach(L => { const o = out[L.id] = out[L.id] || newLine({ id: L.id, name: L.name, role: L.role, ag: -1 }); o.agent = L.agent;
+      ["rounds", "k", "d", "a", "fk", "fd", "hs", "dmg", "cs", "kast", "clutchW"].forEach(k => o[k] += L[k]); L.mk.forEach((v, i) => o.mk[i] += v); });
+    return Object.values(out).map(finishLine);
+  }
+
+  const MAP_POOL = (data.maps && data.maps.pool) || ["Bind", "Haven", "Lotus", "Sunset", "Abyss", "Corrode", "Summit"];
+  function simulateSeries(A, B, opts) {
+    opts = Object.assign({ bo: 3 }, opts || {});
+    const maps = opts.maps || MAP_POOL.slice().sort(() => R() - 0.5).slice(0, opts.bo);
+    const form = cfg.dayForm ? dayForm(A, B) : [0, 0], need = Math.ceil(opts.bo / 2), res = []; let w = [0, 0];
+    for (const m of maps) { if (w[0] >= need || w[1] >= need) break; const r = simulateMap(A, B, { map: m, form }); res.push(r); w[r.winner]++; }
+    return { teams: [A.name, B.name], series: w, winner: w[0] > w[1] ? 0 : 1, maps: res,
+      box: [sumLines(res.flatMap(r => r.box[0])), sumLines(res.flatMap(r => r.box[1]))] };
+  }
+
+  /* fast series result without box scores (for big season runs): same idea as the game's simAI */
+  /* returns the map score [a, b]; quickSeries keeps the original winner-only interface */
+  function quickSeriesScore(A, B, bo) {
+    const U = UPSET[cfg.difficulty] || UPSET.basic; let ga = strength(A), gb = strength(B); const g = ga - gb;
+    ga += gauss() * U.sd + (g > 0 && R() < U.p ? -Math.min(7, 2.6 + g * 0.45) : 0); gb += gauss() * U.sd + (g < 0 && R() < U.p ? -Math.min(7, 2.6 - g * 0.45) : 0);
+    const p = 1 / (1 + Math.exp(-(ga - gb) / U.S)), need = Math.ceil(bo / 2); let x = 0, y = 0; while (x < need && y < need) (R() < p ? x++ : y++); return [x, y];
+  }
+  function quickSeries(A, B, bo) { const s = quickSeriesScore(A, B, bo); return s[0] > s[1] ? 0 : 1; }
+
+  function simulateLeague(teams, opts) {
+    opts = Object.assign({ runs: 1000, bo: 3, double: false, detailed: false }, opts || {});
+    const T = teams.map(t => typeof t === "string" ? team(t) : t), n = T.length;
+    const stat = T.map(t => ({ name: t.name, key: t.key, ovr: t.ovr, wins: 0, place: new Array(n).fill(0) }));
+    for (let run = 0; run < opts.runs; run++) {
+      const w = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let g = 0; g < (opts.double ? 2 : 1); g++) {
+        const r = opts.detailed ? simulateSeries(T[i], T[j], { bo: opts.bo }).winner : quickSeries(T[i], T[j], opts.bo); w[r === 0 ? i : j]++; }
+      const order = w.map((v, i) => [v + R() * 0.01, i]).sort((a, b) => b[0] - a[0]);
+      order.forEach(([, i], pl) => { stat[i].place[pl]++; stat[i].wins += w[i]; });
+    }
+    return stat.map(s => ({ name: s.name, key: s.key, ovr: s.ovr, avgWins: +(s.wins / opts.runs).toFixed(2), pFirst: +(s.place[0] / opts.runs).toFixed(3),
+      pTop4: +(s.place.slice(0, 4).reduce((a, b) => a + b, 0) / opts.runs).toFixed(3) })).sort((a, b) => b.avgWins - a.avgWins);
+  }
+
+  /* ---------- next-season projection (deterministic version of potOf + agePass) ---------- */
+  const BIRTH = data.birthdates || {};
+  function ageOf(p) { const b = BIRTH[p.id] || BIRTH[p.name] || BIRTH[String(p.name).toLowerCase()]; if (b) return cfg.year - b[0] - ((b[1] > 11 || (b[1] === 11 && b[2] > 19)) ? 1 : 0); const h = hash(p.id); return 19 + h % 7 + (h >> 3) % 5; }
+  function potential(p) {
+    const grp = p.tier === 2 || p.status === "T2" ? "t2" : p.status === "FA" ? "fa" : "t1";
+    const raw = p.potUp != null ? p.potUp : (grp === "t2" ? 5 : 4), perf = p.s ? Math.max(-3, Math.min(grp === "t1" ? 8 : 5, (p.s.r - 1.0) * 45)) : 0;
+    const mul = grp === "t1" ? 1 : 0.75, cap = grp === "t2" ? 14 : grp === "fa" ? 11 : 99, b = p.ovr;
+    const up = Math.max(0, Math.min(cap, Math.round((raw + perf) * mul * (b >= 82 ? 0.45 : b >= 76 ? 0.75 : 1))));
+    return Math.min(grp === "t1" ? 95 : grp === "fa" ? 89 : 85, b + up);
+  }
+  function projectPlayer(id, years) {
+    const p = typeof id === "object" ? id : P.get(id); let ovr = p.ovr, age = ageOf(p); const pot = potential(p), path = [];
+    for (let y = 1; y <= (years || 1); y++) {
+      age++;
+      const grow = age <= 21 ? 4 : age <= 23 ? 3 : age <= 25 ? 2 : age <= 27 ? 1 : 0;
+      const decline = age <= 24 ? 0 : age <= 26 ? 0.15 : age <= 28 ? 0.6 : age <= 30 ? 1.3 : 2.0;   /* expected value of agePass */
+      ovr = Math.max(40, Math.min(99, ovr + Math.min(grow, Math.max(0, pot - ovr)) - decline));
+      path.push({ year: cfg.year + y, age, ovr: Math.round(ovr * 10) / 10 });
+    }
+    return { id: p.id, name: p.name, now: p.ovr, pot, path };
+  }
+  function projectRoster(ids, years) { return ids.map(id => projectPlayer(id, years)); }
+  /* a team for a future season: OVR replaced by the projection, attributes scaled with it */
+  function futureTeam(ids, years, opts) {
+    const over = {}; ids.forEach(id => { const pr = projectPlayer(id, years), d = pr.path[pr.path.length - 1].ovr - pr.now, p = P.get(id);
+      over[id] = { ovr: Math.round(pr.path[pr.path.length - 1].ovr), A: Object.fromEntries(Object.entries(p.A || {}).map(([k, v]) => [k, Math.max(0, Math.min(100, v + d * 1.2))])) }; });
+    return team(ids, Object.assign({}, opts, { over }));
+  }
+
+  return { players: P, teams: TEAMS, agents: AG, player, team, pickComp, pow, simulateMap, simulateSeries, quickSeries, quickSeriesScore, simulateLeague, strength, sumLines,
+    projectPlayer, projectRoster, futureTeam, potential, ageOf, reseed: s => { rnd = mulberry32(s); } };
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { createSim };
+else root.VCTSim = { createSim };
+})(typeof globalThis !== "undefined" ? globalThis : this);
