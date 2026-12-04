@@ -257,13 +257,15 @@ function renderComp() {
       (g ? g.ko + " <span class='muted'>" + ROLE[g.role] + "</span>" : "-") + "</td><td" + ((p.prof[ag] || 0) < 60 ? " class='warn'" : "") + ">" + (p.prof[ag] || 0) + "</td></tr>";
   }).join("") + "</tbody>";
   const cnt = {}; ids.forEach(id => { const g = AG[eff[id]]; if (g) cnt[g.role] = (cnt[g.role] || 0) + 1; });
-  $("c-roles").textContent = "구성: " + RO.map(r => ROLE[r] + " " + (cnt[r] || 0)).join(", ") + (cnt.controller ? "" : "  (전략가 없음)");
+  $("c-roles").textContent = "구성: " + RO.map(r => ROLE[r] + " " + (cnt[r] || 0)).join(", ") + (ids.some(id => { const g = AG[eff[id]], k = g && DATA.agent_skills[g.en]; return k && k.util && k.util.smoke; }) ? "" : "  (연막 요원 없음)") + (eff && ids.some(id => AG[eff[id]] && AG[eff[id]].en === "Viper") ? "  (바이퍼는 감시자로 집계)" : "");
   $("c-table").querySelectorAll("select[data-cpid]").forEach(el => el.onchange = () => { setPick(key, compView, el.dataset.cpid, el.value); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(key); });
 }
 /* ------------------------------------------------------------------ tactics (match tab): comps and site plan per team and map */
 const TAGKO = { smoke: "연막", flash: "섬광", nearsight: "시야 제한", recon: "정찰", damage: "피해", cc: "제압/둔화", wall: "벽", trap: "설치형 감시", heal: "회복/부활", mobility: "이동", buff: "강화", gun: "무기", counter: "장치 파괴" };
 const APKO = { default: "디폴트", rush: "러시", tail: "꼬리 운영", split: "양각 진입", contact: "컨택", fake: "페이크" };
 const DPKO = { hold: "홀딩", retake: "리테이크", push: "전진 수비", stack: "스택" };
+const AUTOKO = "자동";
+const patKo = (t, k) => k === "auto" ? AUTOKO : t[k];
 const UKEYS = ["smoke", "flash", "recon", "trap", "damage", "cc"];
 const mapSites = m => m === "*" ? ["A", "B", "C"] : Object.keys(DATA.map_profile.maps[m].sites);
 function compUtil(T) { const u = {}; T.pl.forEach(p => { const g = AG[p.ag], v = g && DATA.agent_skills[g.en] ? DATA.agent_skills[g.en].util : {}; for (const k in v) u[k] = (u[k] || 0) + v[k]; }); return u; }
@@ -290,12 +292,12 @@ function renderTac() {
   const useComp = mode === "comp" || mode === "both", useSite = mode === "site" || mode === "both";
   $("m-mapinfo").innerHTML = view === "*" ? "맵을 고르면 그 맵만의 설정을 하고, 맵 구조와 프로 경기에서 많이 쓴 요원을 함께 보여줍니다." : mapInfo(view);
   $("m-tac-note").textContent = { auto: "두 팀 모두 숙련도 순 자동 조합, 공격 사이트는 고르게, 수비는 고르게 배치합니다.", comp: "아래 요원 조합으로 붙고, 사이트는 자동입니다.",
-    site: "조합은 자동이고, 아래 공격 방식, 사이트 비율, 수비 방식으로 붙습니다.", both: "아래 요원 조합과 공격/수비 계획을 모두 씁니다." }[mode];
+    site: "조합은 자동이고, 아래 공격 방식, 사이트 비율, 수비 방식으로 붙습니다. 방식을 자동으로 두면 그 맵에서 상대가 앞 라운드에 보인 방식과 사이트를 보고 라운드마다 고릅니다.", both: "아래 요원 조합과 공격/수비 계획을 모두 씁니다. 방식을 자동으로 두면 상대가 앞 라운드에 보인 방식과 사이트를 보고 라운드마다 고릅니다." }[mode];
   if (mode === "auto") { $("m-tac-body").innerHTML = ""; return; }
   const avg = view !== "*" ? DATA.map_profile.maps[view].util : null;
   $("m-tac-body").innerHTML = keys.map((key, side) => {
     const ids = rosterOf(key).filter(Boolean); if (!ids.length) return '<div class="tac-team"><h4>' + esc(teamName(key)) + '</h4><p class="muted">선수가 없습니다.</p></div>';
-    let h = '<div class="tac-team"><h4>' + esc(teamName(key)) + "</h4>";
+    let h = '<div class="tac-team"><h4>' + esc(teamName(key)) + (useSite ? ' <button class="small" data-autok="' + esc(key) + '">공격/수비 모두 자동</button>' : "") + "</h4>";
     if (useComp) {
       const T = sim.team(ids, compOpts(key)), eff = (view !== "*" && T.compMap[view]) || T.compBase, mine = (AGS.get(key) || {})[view] || {};
       h += '<table class="data compact"><thead><tr><th class="l">선수</th><th class="l">요원</th><th>숙련도</th></tr></thead><tbody>' + ids.map(id => {
@@ -308,9 +310,9 @@ function renderTac() {
     }
     if (useSite) {
       const all = (TACS.get(key) || {}), t = all[view] || {}, base = all["*"] || {}, ss = view === "*" ? [] : mapSites(view);
-      const apSel = '<select data-apk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + APKO[base.ap || "default"] + ")</option>") + Object.entries(APKO).map(([k, v]) => '<option value="' + k + '"' + (t.ap === k || (view === "*" && !t.ap && k === "default") ? " selected" : "") + ">" + v + "</option>").join("") + "</select>";
+      const apSel = '<select data-apk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(APKO, base.ap || "default") + ")</option>") + '<option value="auto"' + (t.ap === "auto" ? " selected" : "") + ">자동 (상대 수비와 맵에 맞춰 라운드마다)</option>" + Object.entries(APKO).map(([k, v]) => '<option value="' + k + '"' + (t.ap === k || (view === "*" && !t.ap && k === "default") ? " selected" : "") + ">" + v + "</option>").join("") + "</select>";
       const dcur = t.def ? "stack:" + t.def : t.dp || "";
-      const dpSel = '<select data-dpk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + DPKO[base.dp || "hold"] + ")</option>") +
+      const dpSel = '<select data-dpk="' + esc(key) + '">' + (view === "*" ? "" : '<option value="">공통 설정 따름 (' + patKo(DPKO, base.dp || "hold") + ")</option>") + '<option value="auto"' + (dcur === "auto" ? " selected" : "") + ">자동 (상대 공격에 맞춰, 스택 포함)</option>" +
         Object.entries(DPKO).filter(([k]) => k !== "stack").map(([k, v]) => '<option value="' + k + '"' + (dcur === k || (view === "*" && !dcur && k === "hold") ? " selected" : "") + ">" + v + "</option>").join("") +
         ss.map(x => '<option value="stack:' + x + '"' + (dcur === "stack:" + x ? " selected" : "") + ">스택 (" + x + " 집중)</option>").join("") + "</select>";
       h += '<table class="data compact sitetab"><tbody><tr><td class="l">공격 방식</td><td class="l" colspan="3">' + apSel + "</td></tr>";
@@ -330,6 +332,7 @@ function renderTac() {
     setTac(key, view, v => { const cur = {}; box.querySelectorAll('input[data-sk="' + key + '"]').forEach(i => cur[i.dataset.site] = Math.max(0, +i.value || 0)); v.atk = Object.fromEntries(ss.map(x => [x, cur[x]])); });
     renderTac();
   });
+  box.querySelectorAll("button[data-autok]").forEach(el => el.onclick = () => { setTac(el.dataset.autok, view, v => { v.ap = "auto"; v.dp = "auto"; v.def = ""; }); renderTac(); });
   box.querySelectorAll("select[data-apk]").forEach(el => el.onchange = () => { setTac(el.dataset.apk, view, v => { v.ap = el.value === "default" && view === "*" ? "" : el.value; }); renderTac(); });
   box.querySelectorAll("select[data-dpk]").forEach(el => el.onchange = () => {
     setTac(el.dataset.dpk, view, v => { const x = el.value; if (x.startsWith("stack:")) { v.dp = "stack"; v.def = x.slice(6); } else { v.def = ""; v.dp = x === "hold" && view === "*" ? "" : x; } });
@@ -536,8 +539,9 @@ function renderTacAbout() {
       return "<tr><td class='l' data-tip=\"" + esc(M.desc || "") + "\">" + m + (DATA.maps.pool.includes(m) ? "" : " <span class='badge'>풀 밖</span>") + "</td><td class='l'>" + SS.length + "곳 (" + SS.map(x => x[0]).join(", ") + ")</td><td class='l'>" +
         M.lanes.map(l => (l.lane === "Mid" ? "미드" : l.lane + " 메인") + " " + Math.round(l.contact * 100) + "%").join(", ") + "</td><td class='l'>" + (M.mid_to.length ? M.mid_to.join(", ") : SS.length === 3 ? "B 메인이 가운데" : "미드 없음") + "</td><td class='l'>" + SS.map(([x, v]) => x + " " + fx(v.rot, 1)).join(", ") + "초</td><td class='l'>" + SS.map(([x, v]) => x + " " + fx(v.atk, 1)).join(", ") + "초</td><td class='l'>" + M.mech.map(esc).join(", ") + "</td><td>" + (M.games || "-") + "</td><td>" + (M.atk != null ? pct(M.atk) : "-") +
         "</td><td class='l'>" + Object.entries(M.picks).slice(0, 5).map(([g, x]) => { const a = AG.find(z => z.en === g); return (a ? a.ko : g) + " " + Math.round(x * 100); }).join(", ") + "</td>" + UKEYS.map(k => "<td>" + fx(M.util[k] || 0, 1) + "</td>").join("") + "</tr>"; }).join("") + "</tbody>";
-  if (tc.pat) $("pt-table").innerHTML = "<thead><tr><th class='l'>공격 \\ 수비</th>" + Object.keys(DPKO).map(k => "<th>" + DPKO[k] + "</th>").join("") + "</tr></thead><tbody>" +
-    Object.keys(APKO).map(a => "<tr><td class='l'>" + APKO[a] + "</td>" + Object.keys(DPKO).map(d => { const v = tc.pat[a][d]; return "<td" + (v >= 0.02 ? " class='pos'" : v <= -0.02 ? " class='neg'" : "") + ">" + (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
+  const pd = Object.keys(DPKO).concat(tc.pat && tc.pat.default.auto != null ? ["auto"] : []), pa = Object.keys(APKO).concat(tc.pat && tc.pat.auto ? ["auto"] : []);
+  if (tc.pat) $("pt-table").innerHTML = "<thead><tr><th class='l'>공격 \\ 수비</th>" + pd.map(k => "<th>" + patKo(DPKO, k) + "</th>").join("") + "</tr></thead><tbody>" +
+    pa.map(a => "<tr><td class='l'>" + patKo(APKO, a) + "</td>" + pd.map(d => { const v = tc.pat[a][d]; return "<td" + (v >= 0.02 ? " class='pos'" : v <= -0.02 ? " class='neg'" : "") + ">" + (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
   $("sk-table").innerHTML = "<thead><tr><th class='l'>요원</th><th class='l'>역할</th><th class='l'>스킬과 태그 (마지막이 궁극기)</th><th class='l'>합계</th></tr></thead><tbody>" +
     AG.map(a => { const v = SK[a.en]; if (!v) return ""; return "<tr><td class='l'>" + esc(a.ko) + "</td><td class='l'>" + ROLE[a.role] + "</td><td class='l'>" + v.abilities.map(b => '<span data-tip="' + esc(b.desc) + '">' + (b.key ? b.key + " " : "") + esc(b.name) + "</span>" + (b.tags.length ? " <span class='muted'>[" + b.tags.map(t => TAGKO[t]).join(", ") + "]</span>" : "")).join(" / ") +
       "</td><td class='l muted'>" + Object.entries(v.util).sort((x, y) => y[1] - x[1]).map(([k, x]) => TAGKO[k] + " " + fx(x, 1)).join(", ") + "</td></tr>"; }).join("") + "</tbody>";
@@ -649,13 +653,14 @@ async function scrim() {
   const tm = matchTeams(); if (!tm) return; const [A, B] = tm, N = +$("m-sn").value, sel = $("m-smap").value;
   const maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
-  const res = maps.map(m => ({ map: m, w: 0, n: 0, ra: 0, rb: 0, atk: [0, 0], def: [0, 0], box: [[], []], comp: [null, null], site: [{}, {}] }));
+  const res = maps.map(m => ({ map: m, w: 0, n: 0, ra: 0, rb: 0, atk: [0, 0], def: [0, 0], box: [[], []], comp: [null, null], site: [{}, {}], ap: [{}, {}], dp: [{}, {}] }));
   for (const r of res) {
     for (let i = 0; i < N; i++) {
       const g = sim.simulateMap(A, B, { map: r.map, startAtk: i % 2 });
       r.n++; if (g.winner === 0) r.w++; r.ra += g.score[0]; r.rb += g.score[1];
       g.rounds.forEach(x => {
         const side = x.atk === 0 ? r.atk : r.def; side[1]++; if (x.winner === 0) side[0]++;
+        if (x.site) { const a = r.ap[x.atk][x.ap] = r.ap[x.atk][x.ap] || [0, 0], d = r.dp[1 - x.atk][x.dp] = r.dp[1 - x.atk][x.dp] || [0, 0]; a[1]++; d[1]++; if (x.winner === x.atk) a[0]++; else d[0]++; }
         if (x.site) { const k = x.site + (x.setup ? (x.setup === x.site ? "|stack" : "|other") : "|even"), st = r.site[x.atk][k] = r.site[x.atk][k] || [0, 0]; st[1]++; if (x.winner === x.atk) st[0]++; }
       });
       r.box[0].push(...g.box[0]); r.box[1].push(...g.box[1]);
@@ -674,6 +679,10 @@ async function scrim() {
   h += '<div class="card"><div class="card-h"><h3>사이트별 공격 결과</h3><span class="muted">공격 팀 기준 라운드 승률 (라운드 수). 수비 배치: 고르게 / 그 지점 집중 / 다른 지점 집중</span></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">맵</th><th class="l">공격 팀</th><th class="l">사이트별 라운드 승률</th></tr></thead><tbody>' +
     res.flatMap(r => [0, 1].map(t => '<tr><td class="l">' + esc(r.map) + '</td><td class="l">' + esc([A, B][t].name) + '</td><td class="l">' +
       Object.entries(r.site[t]).sort().map(([k, v]) => { const [st, su] = k.split("|"); return "<b>" + st + "</b>" + { even: "", stack: " (수비 집중)", other: " (수비가 다른 곳 집중)" }[su] + " " + pct(v[0] / v[1]) + " <span class='muted'>(" + v[1] + ")</span>"; }).join(" &nbsp; ") + "</td></tr>")).join("") +
+    "</tbody></table></div></div>";
+  const pcell = (o, ko) => Object.entries(o).sort((x, y) => y[1][1] - x[1][1]).map(([k, v]) => ko[k] + " " + pct(v[1] / Object.values(o).reduce((s, z) => s + z[1], 0)) + " <span class='muted'>(승률 " + pct(v[0] / v[1]) + ")</span>").join(" &nbsp; ");
+  h += '<div class="card"><div class="card-h"><h3>공격/수비 방식 사용</h3><span class="muted">방식별 사용 비율 (그 방식을 쓴 라운드의 승률). 자동이면 상대에 맞춰 바뀐 결과입니다.</span></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">맵</th><th class="l">팀</th><th class="l">공격 방식</th><th class="l">수비 방식</th></tr></thead><tbody>' +
+    res.flatMap(r => [0, 1].map(t => '<tr><td class="l">' + esc(r.map) + '</td><td class="l">' + esc([A, B][t].name) + '</td><td class="l">' + pcell(r.ap[t], APKO) + '</td><td class="l">' + pcell(r.dp[t], DPKO) + "</td></tr>")).join("") +
     "</tbody></table></div></div>";
   h += '<div id="sc-box"></div>';
   $("m-out").innerHTML = h;

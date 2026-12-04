@@ -22,8 +22,9 @@ out.pro_comp=atkRate("Bind",null,null,["Brimstone","Viper","Raze","Fade","Skye"]
 out.trap_comp=atkRate("Bind",null,null,["Cypher","Killjoy","Deadlock","Vyse","Chamber"])-base;
 /* attack pattern x defense pattern over the map pool (attack round win rate change against default x hold) */
 const pbase=atkRate("*",null,null);out.pat={};
-for(const ap of ["default","rush","tail","split","contact","fake"]){out.pat[ap]={};
- for(const dp of ["hold","retake","push","stack"]){
+/* "auto": the side reads the other side's earlier rounds on the map (engine autoAtk / autoDef) */
+for(const ap of ["default","rush","tail","split","contact","fake","auto"]){out.pat[ap]={};
+ for(const dp of ["hold","retake","push","stack","auto"]){
   const tb=dp==="stack"?{"*":{def:"A"}}:{"*":{dp}}, ta={"*":{ap}};
   out.pat[ap][dp]=+(atkRate("*",ta,tb)-pbase).toFixed(4);}}
 /* default play: same-region pairs, every pool map, tactics on vs off */

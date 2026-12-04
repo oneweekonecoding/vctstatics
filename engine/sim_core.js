@@ -74,8 +74,10 @@ function createSim(data, cfg) {
   const CMAT = { rush: { hold: -0.5, retake: 1.5, push: 2.5, stack: 0 }, default: { hold: 0, retake: 0.5, push: -2.5, stack: 1.5 }, tail: { hold: 1.5, retake: -2, push: -1, stack: 1 },
     split: { hold: 2.5, retake: -1.5, push: 0, stack: 0 }, contact: { hold: 1.5, retake: 0, push: -3, stack: 0.5 }, fake: { hold: 0.5, retake: -1.5, push: -0.5, stack: 2.5 } };
 
-  function chooseSite(T, map, names) {
-    const t = tacOf(T, map), w = names.map(n => t && t.atk ? Math.max(0, +(t.atk[n] || 0)) : 1), sum = w.reduce((a, b) => a + b, 0);
+  /* oppObs: what the defenders have shown on this map (auto attack only): sites they stacked get picked less */
+  function chooseSite(T, map, names, oppObs) {
+    const t = tacOf(T, map), stS = s => oppObs && oppObs.nD ? (oppObs.stack[s] || 0) / oppObs.nD : 0;
+    const w = names.map(n => t && t.atk ? Math.max(0, +(t.atk[n] || 0)) : oppObs ? 1 / (1 + 2 * stS(n)) : 1), sum = w.reduce((a, b) => a + b, 0);
     if (!sum) return pick(names);
     let r = R() * sum; for (let i = 0; i < names.length; i++) { r -= w[i]; if (r <= 0) return names[i]; } return names[names.length - 1];
   }
@@ -87,6 +89,43 @@ function createSim(data, cfg) {
     return p;
   }
   function defPat(T, map, setup) { if (setup) return "stack"; const t = tacOf(T, map); return t && DPAT.includes(t.dp) && t.dp !== "stack" ? t.dp : "hold"; }
+  /* ---------- automatic patterns (ap / dp "auto") ----------
+     Each round the team reads what the other side has shown on this map so far (obs, with a small prior of default / hold
+     and an even site spread), scores every pattern by its expected value in the pattern table against that mix, adds a
+     small lean from the map and its own comp, and picks with a softmax (tau 0.8), so it adapts without becoming fixed.
+     Attack: rush leans on long rotations to the site, contact on recon, fake on smokes; a split is left out where the
+     site has no second route. Defense: a stack on the site the attackers hit most is valued by the extra defenders it
+     puts there against the ones it pulls from the other sites (kSite / kPat converts that into pattern units). */
+  const TAU = 0.8;
+  function softPick(sc) { const ks = Object.keys(sc), mx = Math.max(...ks.map(k => sc[k])), e = ks.map(k => Math.exp((sc[k] - mx) / TAU)), s = e.reduce((a, b) => a + b, 0); let r = R() * s; for (let i = 0; i < ks.length; i++) { r -= e[i]; if (r <= 0) return ks[i]; } return ks[ks.length - 1]; }
+  function share(o) { const s = Object.values(o).reduce((a, b) => a + b, 0) || 1, out = {}; for (const k in o) out[k] = o[k] / s; return out; }
+  function newObs() { return { ap: { default: 2 }, dp: { hold: 2 }, site: {}, stack: {}, nD: 0 }; }
+  function autoAtk(T, map, site, oppObs) {
+    const M = MP[map], names = Object.keys(M.sites), pd = share(oppObs.dp), ua = utilOf(T, [0, 1, 2, 3, 4]), avg = M.util || {};
+    const meanRot = names.reduce((a, n) => a + M.sites[n].rot, 0) / names.length, sc = {};
+    APAT.forEach(ap => {
+      if (ap === "split" && names.length === 2 && !(M.mid_to || []).includes(site)) return;
+      let v = 0; for (const d in pd) v += pd[d] * CMAT[ap][d];
+      if (ap === "rush") v += 0.15 * (M.sites[site].rot - meanRot);
+      if (ap === "contact") v += 0.3 * ((ua.recon || 0) - (avg.recon || 0));
+      if (ap === "fake") v += 0.3 * ((ua.smoke || 0) - (avg.smoke || 0));
+      sc[ap] = v;
+    });
+    return softPick(sc);
+  }
+  function autoDef(T, map, oppObs) {
+    const M = MP[map], names = Object.keys(M.sites), n = names.length, pa = share(oppObs.ap), ud = utilOf(T, [0, 1, 2, 3, 4]), avg = M.util || {};
+    const ev = d => { let v = 0; for (const a in pa) v -= pa[a] * CMAT[a][d]; return v; }, sc = {};
+    ["hold", "retake", "push"].forEach(d => sc[d] = ev(d));
+    sc.retake += 0.2 * (uScore(ud, W.retake) - uScore(avg, W.retake));
+    sc.push += 0.3 * (((ud.mobility || 0) + (ud.flash || 0)) - ((avg.mobility || 0) + (avg.flash || 0)));
+    /* stack: the site hit most so far, with one prior hit per site */
+    const hits = names.map(s => 1 + (oppObs.site[s] || 0)), tot = hits.reduce((a, b) => a + b, 0), xi = hits.indexOf(Math.max(...hits)), P = hits[xi] / tot;
+    const st = n === 2 ? 3.5 : 3, gain = P * (st - 5 / n) + (1 - P) * ((5 - st) / (n - 1) - 5 / n);
+    sc["stack:" + names[xi]] = ev("stack") + (cfg.kPat ? cfg.kSite / cfg.kPat : 0) * gain;
+    const k = softPick(sc);
+    return k.startsWith("stack:") ? { dp: "stack", setup: k.slice(6) } : { dp: k, setup: "" };
+  }
   /* defenders on the attacked site: even spread by default; a stack puts 3.5 (2 sites) or 3 (3 sites) on one site */
   function presence(setup, site, n) { if (!setup) return 5 / n; const st = n === 2 ? 3.5 : 3; return setup === site ? st : (5 - st) / (n - 1); }
   const UPSET = (data.tactics && data.tactics.UPSET) || { basic: { S: 5.6, sd: 2.4, p: 0.24 } };
@@ -159,7 +198,7 @@ function createSim(data, cfg) {
     const mapPow = [A, B].map(t => t.pl.map(p => cfg.measure && p.mapf && p.mapf[opts.map] ? p.mapf[opts.map] * cfg.mapScale : 0));
     /* defender bonus: per map from real side round win rates when given (cfg.defBonusMap), else one value */
     const defB = cfg.defBonusMap && cfg.defBonusMap[opts.map] != null ? cfg.defBonusMap[opts.map] : cfg.defBonus;
-    const score = [0, 0], cash = [800, 800], lossN = [0, 0], streak = [0, 0], rounds = [];
+    const score = [0, 0], cash = [800, 800], lossN = [0, 0], streak = [0, 0], rounds = [], obs = [newObs(), newObs()];
     let rn = 0;
     while (true) {
       const half = rn < 12 ? 0 : rn < 24 ? 1 : (rn % 2);
@@ -174,9 +213,15 @@ function createSim(data, cfg) {
       const names = cfg.tactics ? siteNames(opts.map) : null;
       let site = null, setup = "", ap = "default", dp = "hold", preM = 0, ppM = 0, ppK = 1;
       if (names) {
-        const M = MP[opts.map], nS = names.length, sd = M.sites;
-        site = chooseSite(T[atk], opts.map, names); setup = defSetup(T[def], opts.map, names);
-        ap = atkPat(T[atk], opts.map, site); dp = defPat(T[def], opts.map, setup);
+        const M = MP[opts.map], nS = names.length, sd = M.sites, ta = tacOf(T[atk], opts.map) || {}, td = tacOf(T[def], opts.map) || {};
+        const aAuto = ta.ap === "auto", dAuto = td.dp === "auto" && !td.def;
+        site = chooseSite(T[atk], opts.map, names, aAuto ? obs[def] : null);
+        if (dAuto) ({ dp, setup } = autoDef(T[def], opts.map, obs[atk]));
+        else { setup = defSetup(T[def], opts.map, names); dp = defPat(T[def], opts.map, setup); }
+        ap = aAuto ? autoAtk(T[atk], opts.map, site, obs[def]) : atkPat(T[atk], opts.map, site);
+        /* both sides see what was played once the round is over */
+        obs[atk].ap[ap] = (obs[atk].ap[ap] || 0) + 1; obs[atk].site[site] = (obs[atk].site[site] || 0) + 1;
+        obs[def].dp[dp] = (obs[def].dp[dp] || 0) + 1; obs[def].nD++; if (setup) obs[def].stack[setup] = (obs[def].stack[setup] || 0) + 1;
         /* the pattern table (CMAT) carries the pattern-against-pattern balance; on top, patterns change how much the map
            structure and the comps matter (all scaled on deviations from the map's pro average, so they add no fixed
            bonus): a rush leans on the site's rotation time and less on utility, a lurk also stretches rotations, a split
