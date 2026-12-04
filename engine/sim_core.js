@@ -126,6 +126,21 @@ function createSim(data, cfg) {
     const k = softPick(sc);
     return k.startsWith("stack:") ? { dp: "stack", setup: k.slice(6) } : { dp: k, setup: "" };
   }
+  /* compEdge: the duel modifier a comp gives team X against team Y's comp on a map, worked out from the same terms the
+     round engine adds (agent proficiency, utility before and after the plant against the map's pro average, sites
+     weighted evenly, default patterns), without playing rounds. Used to rank many candidate comps before scrims decide. */
+  function compEdge(X, Y, map, compX) {
+    const M = MP[map]; if (!M) return 0;
+    const cY = (Y.compMap && Y.compMap[map]) || Y.compBase || {};
+    const agX = X.pl.map(p => compX && compX[p.id] != null ? compX[p.id] : p.ag), agY = Y.pl.map(p => cY[p.id] != null ? cY[p.id] : p.ag);
+    const uOf = ags => { const u = {}; ags.forEach(a => { const v = UT[a] || {}; for (const k in v) u[k] = (u[k] || 0) + v[k]; }); return u; };
+    const am = (T, ags) => T.pl.reduce((s, p, i) => s + ((p.prof[ags[i]] || 50) - 60) / 12, 0) / 5;
+    const ux = uOf(agX), uy = uOf(agY), avg = M.util || {}, names = Object.keys(M.sites);
+    const pre = (ua, ud) => names.reduce((s, n) => { const cap = M.sites[n].entr + 1; return s + cfg.kUtil * ((uScore(ua, W.exec, cap) - uScore(avg, W.exec, cap)) - (uScore(ud, W.hold, 0, ua.counter) - uScore(avg, W.hold, 0, avg.counter))); }, 0) / names.length;
+    const post = (ua, ud) => cfg.kUtil * ((uScore(ua, W.pp, 0, ud.counter) - uScore(avg, W.pp, 0, avg.counter)) - (uScore(ud, W.retake) - uScore(avg, W.retake)));
+    const atk = 0.75 * pre(ux, uy) + 0.25 * post(ux, uy), def = -(0.75 * pre(uy, ux) + 0.25 * post(uy, ux));
+    return am(X, agX) - am(Y, agY) + (atk + def) / 2;
+  }
   /* defenders on the attacked site: even spread by default; a stack puts 3.5 (2 sites) or 3 (3 sites) on one site */
   function presence(setup, site, n) { if (!setup) return 5 / n; const st = n === 2 ? 3.5 : 3; return setup === site ? st : (5 - st) / (n - 1); }
   const UPSET = (data.tactics && data.tactics.UPSET) || { basic: { S: 5.6, sd: 2.4, p: 0.24 } };
@@ -388,7 +403,7 @@ function createSim(data, cfg) {
   }
 
   return { players: P, teams: TEAMS, agents: AG, player, team, pickComp, pow, simulateMap, simulateSeries, quickSeries, quickSeriesScore, simulateLeague, strength, sumLines,
-    projectPlayer, projectRoster, futureTeam, potential, ageOf, reseed: s => { rnd = mulberry32(s); } };
+    compEdge, projectPlayer, projectRoster, futureTeam, potential, ageOf, reseed: s => { rnd = mulberry32(s); } };
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { createSim };

@@ -186,6 +186,13 @@
       <button id="m-scrim" class="primary">스크림 돌리기</button>
       <span class="muted">맵마다 공수를 번갈아 시작하고, 위 시뮬레이션 옵션에 따라 각 팀이 그 맵에 정한 요원 조합과 사이트 계획으로 붙습니다.</span>
     </div>
+    <div class="row wrap gap settings" style="margin-top:10px">
+      <label>조합 추천 대상 <select id="m-rteam"><option value="0">팀 A</option><option value="1">팀 B</option></select></label>
+      <label>새 조합의 낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
+      <label>탐색량 <select id="m-rq"><option value="0">빠르게 (검증 600판)</option><option value="1" selected>보통 (검증 1,200판)</option><option value="2">정밀 (검증 2,500판)</option></select></label>
+      <button id="m-rec" class="primary">맵별 조합 추천</button>
+      <span class="muted">요원 조합 후보를 엔진의 조합 점수로 거른 뒤 스크림 맵(위에서 고른 맵)마다 상대 팀과 붙여 보고, 숙련도 높은 요원만 쓰는 익숙한 최적 조합과 숙련도 낮은 요원을 섞은 새로운 최적 조합을 추천합니다.</span>
+    </div>
   </div>
   <div id="m-out"></div>
 </section>

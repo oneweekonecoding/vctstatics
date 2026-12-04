@@ -156,7 +156,7 @@ function initUI() {
   $("run-season").onclick = runSeason;
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
   $("m-bo").onchange = renderMapPickers;
-  $("m-one").onclick = matchOne; $("m-many").onclick = matchMany; $("m-scrim").onclick = scrim;
+  $("m-one").onclick = matchOne; $("m-many").onclick = matchMany; $("m-scrim").onclick = scrim; $("m-rec").onclick = recommend;
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
@@ -730,6 +730,94 @@ const DBCOL = [
   ["K/D", p => SR(p) ? SR(p).kd : null, 2], ["KPR", p => SR(p) ? SR(p).kpr : null, 2], ["ADR", p => SR(p) ? SR(p).adr : null, 0], ["KAST", p => SR(p) ? SR(p).kast : null, 0], ["HS%", p => SR(p) ? SR(p).hs : null, 0], ["맵", p => p.maps]
 ];
 let dbSort = { c: 7, dir: -1 };
+/* ------------------------------------------------------------------ comp recommendation
+   For each map, comps for the target team (5 different agents, at least one smoke agent (controller or Viper), at least
+   one initiator, at most 2 of a role) against the opponent as the match options set it up.
+   "familiar": every player on one of his 4 best agents by proficiency (all such comps). "new": nNew players on agents
+   below 60 proficiency outside their 6 best, the rest on their 4 best (random draws).
+   1) rank every candidate by sim.compEdge (the engine's own comp terms without playing rounds; r 0.94-0.97 with scrim
+      round share over 2,000 maps), 2) scrim the best few (and, for "familiar", the current comp) on the same seeded maps,
+      keep the best, scrim those again, 3) measure the pick and the current comp on a fresh set of seeded maps, the same
+      for both, and show that (so the shown gain is not inflated by having picked the luckiest one). */
+const REC_Q = [[4, 200, 2, 400, 600], [6, 300, 2, 800, 1200], [8, 500, 3, 1500, 2500]];   /* finalists, maps, kept, maps, check maps */
+const isSmoke = i => AG[i] && (AG[i].role === "controller" || AG[i].en === "Viper");
+function compOk(ags) {
+  if (new Set(ags).size !== ags.length) return false;
+  const c = {}; ags.forEach(i => { c[AG[i].role] = (c[AG[i].role] || 0) + 1; });
+  return ags.some(isSmoke) && (c.initiator || 0) >= 1 && Object.values(c).every(v => v <= 2);
+}
+const profOrder = p => AG.map((_, i) => i).sort((x, y) => (p.prof[y] || 0) - (p.prof[x] || 0));
+function famPool(p) { return profOrder(p).slice(0, 4); }
+function newPool(p) { const o = profOrder(p); return o.slice(6).filter(i => (p.prof[i] || 0) < 60); }
+function famComps(pl) {
+  const pools = pl.map(famPool), out = [];
+  const rec = (i, cur) => { if (i === pl.length) { if (compOk(cur)) out.push(cur.slice()); return; } pools[i].forEach(a => { cur.push(a); rec(i + 1, cur); cur.pop(); }); };
+  rec(0, []); return out;
+}
+function newComps(pl, nNew, rnd, n) {
+  const fam = pl.map(famPool), nw = pl.map(newPool), seen = new Set(), out = [], pk = a => a[Math.floor(rnd() * a.length)];
+  for (let t = 0; t < n * 20 && out.length < n; t++) {
+    const idx = pl.map((_, i) => i).sort(() => rnd() - 0.5).slice(0, nNew), ags = pl.map((_, i) => { const q = idx.includes(i) ? nw[i] : fam[i]; return q.length ? pk(q) : -1; });
+    if (ags.includes(-1) || !compOk(ags)) continue; const k = ags.join(","); if (seen.has(k)) continue; seen.add(k); out.push(ags);
+  }
+  return out;
+}
+function playComp(X, Y, map, comp, n, seed) {
+  const old = X.compMap[map]; X.compMap[map] = comp; sim.reseed(seed);
+  let rw = 0, rt = 0, mw = 0;
+  for (let i = 0; i < n; i++) { const g = sim.simulateMap(X, Y, { map, startAtk: i % 2 }); rw += g.score[0]; rt += g.score[0] + g.score[1]; if (g.winner === 0) mw++; }
+  if (old) X.compMap[map] = old; else delete X.compMap[map];
+  return { rs: rw / rt, mw: mw / n, n, rt };
+}
+async function recommend() {
+  const tm = matchTeams(); if (!tm) return; const side = +$("m-rteam").value, X = tm[side], Y = tm[1 - side], key = [$("m-a").value, $("m-b").value][side];
+  const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
+  const btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
+  const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(",");
+  const fams = famComps(X.pl), res = [];
+  for (const map of maps) {
+    const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]]));
+    const base = playComp(X, Y, map, curC, nV, seed + 3);
+    const out = { map, cur: { c: curC, r: base } };
+    for (const kind of ["fam", "new"]) {
+      const pool = (kind === "fam" ? fams : newComps(X.pl, nNew, rnd, 600)).map(toC);
+      const ranked = pool.map(c => ({ c, e: sim.compEdge(X, Y, map, c) })).sort((a, b) => b.e - a.e);
+      let fin = ranked.slice(0, nf);
+      if (kind === "fam" && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC, e: sim.compEdge(X, Y, map, curC), cur: true });
+      $("m-msg").textContent = map + " " + (kind === "fam" ? "익숙한" : "새로운") + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림"; await frame();
+      fin = fin.map(x => Object.assign(x, { r: playComp(X, Y, map, x.c, n1, seed + 1) })).sort((a, b) => b.r.rs - a.r.rs).slice(0, nk);
+      fin = fin.map(x => Object.assign(x, { r: playComp(X, Y, map, x.c, n2, seed + 2) })).sort((a, b) => b.r.rs - a.r.rs);
+      const best = fin[0];
+      out[kind] = best ? { c: best.c, same: keyOf(best.c) === keyOf(curC), r: keyOf(best.c) === keyOf(curC) ? base : playComp(X, Y, map, best.c, nV, seed + 3) } : null;
+      out[kind + "N"] = pool.length; await frame();
+    }
+    res.push(out);
+  }
+  btn.disabled = false; $("m-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + Y.name + ")";
+  const cell = (o, base) => {
+    if (!o) return "<td class='l muted'>조건에 맞는 조합 없음</td><td></td>";
+    const fam = new Map(X.pl.map(p => [p.id, new Set(famPool(p))]));
+    const list = X.pl.map(p => { const g = AG[o.c[p.id]], pr = p.prof[o.c[p.id]] || 0, low = !fam.get(p.id).has(o.c[p.id]);
+      return '<span class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + ": " + (g ? g.ko : "-") + ", 숙련도 " + pr + (low ? " (익숙하지 않은 요원)" : "")) + '">' + (g ? esc(g.ko) : "-") + "</span>"; }).join(", ");
+    if (base && o.same) return "<td class='l'>" + list + " <span class='badge'>현재 조합 유지</span></td><td>" + pct(o.r.mw) + "</td>";
+    const d = o.r.mw - (base ? base.mw : o.r.mw), dr = o.r.rs - (base ? base.rs : o.r.rs), se = Math.sqrt(2 * 0.25 / o.r.rt), sig = Math.abs(dr) > 1.96 * se;
+    return "<td class='l'>" + list + "</td><td>" + pct(o.r.mw) + (base ? ' <span class="' + (!sig ? "muted" : d >= 0 ? "up" : "down") + '">(' + (d >= 0 ? "+" : "") + (d * 100).toFixed(1) + "%p)</span>" : "") +
+      '<div class="muted">라운드 ' + pct(o.r.rs) + (base ? " (" + (dr >= 0 ? "+" : "") + (dr * 100).toFixed(1) + "%p" + (sig ? "" : ", 차이 미미") + ")" : "") + "</div></td>";
+  };
+  const ap = (i, k) => res[i][k] && !res[i][k].same ? '<button class="small" data-rapply="' + i + ":" + k + '">적용</button>' : "";
+  let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(Y.name) + ", 맵 승률은 고른 뒤 새 시드로 현재 조합과 같은 맵 " + nV + "판에서 다시 잰 값, 괄호는 현재 조합 대비 (라운드 승률 차이가 95% 범위 안이면 차이 미미)" + '</span></div><div class="scroll"><table class="data compact rec"><thead><tr><th class="l">맵</th><th class="l">현재 조합</th><th>맵 승률</th><th class="l">익숙한 최적 조합</th><th>맵 승률</th><th></th><th class="l">새로운 최적 조합 (낯선 요원 ' + nNew + "명)</th><th>맵 승률</th><th></th></tr></thead><tbody>" +
+    res.map((r, i) => "<tr><td class='l'><b>" + esc(r.map) + "</b></td>" + cell(r.cur, null) + cell(r.fam, r.cur.r) + "<td>" + ap(i, "fam") + "</td>" + cell(r.new, r.cur.r) + "<td>" + ap(i, "new") + "</td></tr>").join("") +
+    "</tbody></table></div><p class='muted'>요원 이름은 선수 순서(" + X.pl.map(p => esc(p.name)).join(", ") + ")대로입니다. 밑줄 친 요원은 그 선수의 숙련도 상위 4개 밖의 요원입니다(마우스를 올리면 숙련도). 익숙한 조합은 가능한 모든 조합(" + fams.length + "개)을, 새로운 조합은 무작위 후보를 엔진의 조합 점수로 먼저 거르고 상위 몇 개를 스크림으로 골랐습니다. 숙련도가 낮은 요원은 교전력이 떨어지는 대신 조합 유틸(연막, 섬광, 정찰 등)이 맵과 상대에 맞을 수 있어, 새로운 조합이 이기면 그 이득이 숙련도 손해보다 큰 경우입니다. 적용을 누르면 그 맵의 요원 조합 설정으로 저장되고, 시뮬레이션 옵션이 요원 조합 지정일 때 쓰입니다.</p></div>";
+  $("m-out").innerHTML = h;
+  $("m-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
+    const [i, k] = b.dataset.rapply.split(":"), r = res[+i], c = r[k].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
+    a[r.map] = Object.fromEntries(Object.entries(c).filter(([pid]) => P.has(pid)));
+    AGS.set(key, a); saveEdits(); b.textContent = "적용됨"; b.disabled = true;
+    const sw = $("m-tac").value === "auto" || $("m-tac").value === "site"; if (sw) $("m-tac").value = "both";
+    renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
+    $("m-msg").textContent = r.map + "에 " + (k === "fam" ? "익숙한" : "새로운") + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
+  });
+}
 function renderDB() {
   const list = filterPlayers("db");
   const col = DBCOL[dbSort.c], val = p => { const v = col[1](p); return v == null ? (dbSort.dir < 0 ? -1e9 : 1e9) : v; };
