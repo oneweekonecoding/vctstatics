@@ -1,6 +1,7 @@
 """Career data for the player page (run after scrape_careers.py and build_players.py).
 
-  data/careers.json  {player id: {"vlr": vlr player id, "teams": [[team, note, dates, current]], "ev": [[event id, maps, rating,
+  data/careers.json  {player id: {"vlr": vlr player id, "lp": {title, name, country} when a verified Liquipedia page exists,
+                     "teams": [[team, role, start, end, inactive from, current, source vlr|lp|vlr+lp, dates disagree]], "ev": [[event id, maps, rating,
                      acs, kd, kast, adr, kpr, apr, fkfd, hs, team], ...]}}   events oldest first
   data/events.json   {event id: [name, first match date (YYYY-MM-DD), tier, international]}
 
@@ -18,6 +19,8 @@ players = json.load(open(D("players.json"), encoding="utf-8"))
 E = json.load(open(RAW("events.json"), encoding="utf-8"))
 C = json.load(open(RAW("careers.json"), encoding="utf-8")) if os.path.exists(RAW("careers.json")) else {}
 EXTRA = json.load(open(RAW("careers_search.json"), encoding="utf-8")) if os.path.exists(RAW("careers_search.json")) else {}
+LPP = json.load(open(RAW("lp_parsed.json"), encoding="utf-8")) if os.path.exists(RAW("lp_parsed.json")) else {}   # merge_liquipedia.py
+from career_util import from_vlr, merge, order
 
 by = defaultdict(list)
 for p in players: by[p["name"].lower()].append(p)
@@ -66,9 +69,15 @@ out = {}
 for p in players:
     pid = p["id"]; vid = vid_of.get(pid)
     car = C.get(str(vid)) or EXTRA.get(str(vid)) if vid else None
-    teams = ([t + [1] for t in car["cur"]] + [t + [0] for t in car["past"]]) if car else []
+    vt = [from_vlr(t + [1]) for t in car["cur"]] + [from_vlr(t + [0]) for t in car["past"]] if car else []
+    lp = LPP.get(pid) if LPP.get(pid, {}).get("verified") else None
+    ent = order(merge(vt, lp["history"]) if lp else vt)
+    # [team, role, start, end, inactive from, current, source, vlr/liquipedia start dates disagree]
+    teams = [[e["team"], e["role"], e["start"], e["end"], e["inactive"], int(e["cur"]), e["src"], int(bool(e.get("conflict")))] for e in ent]
     ev = sorted(rows.get(pid) or byvid.get(vid, []), key=lambda r: evs[r[0]][1])
-    if teams or ev: out[pid] = {"vlr": vid, "teams": teams, "ev": ev}
+    if teams or ev or lp:
+        out[pid] = {"vlr": vid, "teams": teams, "ev": ev}
+        if lp: out[pid]["lp"] = {"title": lp["title"], "name": lp.get("name"), "country": lp.get("country")}
 json.dump(out, open(D("careers.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 json.dump(evs, open(D("events.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 miss = [p["id"] for p in players if p["id"] not in vid_of]

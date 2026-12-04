@@ -603,7 +603,7 @@ async function openPlayer(id) {
       '<div class="muted">' + (p.ctx != null ? "소속팀 맵 승률이 평균보다 " + (p.ctx >= 0 ? "+" : "") + fx(p.ctx * 100, 1) + "%p였던 대회들 기준으로 보정. 엔진은 보정 후 값을 씁니다." : "대회별 팀 성적을 찾지 못해 보정하지 않았습니다.") + "</div>";
   }
   if (p.mapf) h += '<h3 style="margin-top:14px">맵별 레이팅 차이 <span class="muted">(전체 대비, 표본 적으면 0 쪽으로)</span></h3><div class="kv">' + DATA.maps.pool.map(m => "<div><span>" + m + "</span>" + (p.mapf[m] != null ? (p.mapf[m] >= 0 ? "+" : "") + fx(p.mapf[m], 3) : "-") + "</div>").join("") + "</div>";
-  h += '<h3 style="margin-top:14px">경력 <span class="muted">(vlr.gg 선수 페이지)</span></h3><div id="pm-car" class="muted">불러오는 중...</div>';
+  h += '<h3 style="margin-top:14px">경력 <span class="muted">(vlr.gg 선수 페이지, Liquipedia와 교차 확인)</span></h3><div id="pm-car" class="muted">불러오는 중...</div>';
   h += '<h3 style="margin-top:14px">대회별 레이팅 <span class="muted">(vlr.gg 대회 기록, 2023~2026 VCT와 Challengers)</span></h3><div id="pm-chart" class="viz"></div><div id="pm-ev" class="scroll muted">불러오는 중...</div>';
   h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + "</button></div>";
   $("modal-body").innerHTML = h; $("modal").hidden = false;
@@ -611,15 +611,27 @@ async function openPlayer(id) {
     if (!CAR) { const [c, e] = await Promise.all([fetch("data/careers.json").then(r => r.json()), fetch("data/events.json").then(r => r.json())]); CAR = { c, e }; }
     if ($("modal").hidden || !$("pm-ev")) return;
     const c = CAR.c[id] || { teams: [], ev: [] };
-    $("pm-car").innerHTML = c.teams.length ? '<table class="data compact"><tbody>' + c.teams.map(t => '<tr><td class="l">' + esc(t[0]) + (t[3] ? ' <span class="badge ed">현재</span>' : "") + (t[1] ? ' <span class="badge">' + esc(t[1]) + "</span>" : "") +
-      '</td><td class="l muted">' + esc(t[2] || "") + "</td></tr>").join("") + "</tbody></table>" + (c.vlr ? '<div class="muted">출처: vlr.gg/player/' + c.vlr + "</div>" : "")
-      : (p.car && p.car.length ? '<ul class="muted">' + p.car.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "경력 정보 없음");
+    $("pm-car").innerHTML = c.teams.length ? careerTable(c) : (p.car && p.car.length ? '<ul class="muted">' + p.car.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "경력 정보 없음");
     ratingChart($("pm-chart"), c.ev, CAR.e);
     const box = $("pm-ev"); box.classList.remove("muted");
     box.innerHTML = c.ev.length ? '<table class="data compact"><thead><tr><th class="l">대회</th><th>시작</th><th class="l">팀</th><th>맵</th><th>레이팅</th><th>ACS</th><th>K/D</th><th>KAST</th><th>ADR</th><th>KPR</th><th>APR</th><th>FK/FD</th><th>HS%</th></tr></thead><tbody>' +
       c.ev.slice().reverse().map(r => { const ev = CAR.e[r[0]] || [r[0], "", 0, false]; return '<tr><td class="l">' + esc(ev[0]) + (ev[2] === 2 ? ' <span class="badge">2부</span>' : ev[3] ? ' <span class="badge ed">국제전</span>' : "") + "</td><td>" + esc(ev[1]) + '</td><td class="l">' + esc(r[11] || "") + "</td><td>" + r[1] + "</td><td><b>" + fx(r[2], 2) + "</b></td><td>" + fx(r[3], 0) + "</td><td>" + fx(r[4], 2) + "</td><td>" + fx(r[5], 0) + "%</td><td>" + fx(r[6], 0) + "</td><td>" + fx(r[7], 2) + "</td><td>" + fx(r[8], 2) + "</td><td>" + fx(r[9], 2) + "</td><td>" + fx(r[10], 0) + "%</td></tr>"; }).join("") + "</tbody></table>"
       : "vlr.gg 대회 기록 없음";
   } catch (e) { const box = $("pm-ev"); if (box) box.textContent = "대회 기록을 불러오지 못했습니다."; }
+}
+/* career list: [team, role, start, end, inactive from, current, source, vlr/Liquipedia start dates disagree] */
+const ROLE_KO = { "stand-in": "대체 선수", standin: "대체 선수", trial: "트라이얼", loan: "임대", coach: "코치", "head coach": "감독", "assistant coach": "코치",
+  manager: "매니저", analyst: "분석가", "performance coach": "퍼포먼스 코치", substitute: "후보", inactive: "비활성" };
+const ymd = d => d ? d.replace(/-/g, ".") : "?";
+function careerTable(c) {
+  const src = { vlr: "vlr.gg", lp: "Liquipedia", "vlr+lp": "vlr.gg + Liquipedia" };
+  const rows = c.teams.map(t => {
+    const per = t[2] || t[3] ? ymd(t[2]) + " ~ " + (t[3] ? ymd(t[3]) : t[5] ? "현재" : "?") : "-";
+    return '<tr><td class="l">' + esc(t[0]) + (t[5] ? ' <span class="badge ed">현재</span>' : "") + '</td><td class="l">' + esc(t[1] ? ROLE_KO[t[1]] || t[1] : "선수") + "</td><td>" + per +
+      (t[4] ? '<div class="muted">' + ymd(t[4]) + "부터 비활성</div>" : "") + '</td><td class="l muted">' + src[t[6]] + (t[7] ? ' <span class="warn" title="두 출처의 합류 시점이 1개월 넘게 다릅니다. Liquipedia 날짜를 표시합니다.">날짜 불일치</span>' : "") + "</td></tr>";
+  }).join("");
+  return '<table class="data compact"><thead><tr><th class="l">팀</th><th class="l">역할</th><th>기간</th><th class="l">출처</th></tr></thead><tbody>' + rows + "</tbody></table>" +
+    '<div class="muted">' + (c.vlr ? "vlr.gg/player/" + c.vlr : "") + (c.lp ? (c.vlr ? " / " : "") + "Liquipedia: " + esc(c.lp.title) + (c.lp.name ? " (" + esc(c.lp.name) + ")" : "") : "") + "</div>";
 }
 /* rating by event over time: one series (vlr.gg rating), shape = event level (filled circle VCT league, ring international,
    square Challengers), dashed line at 1.00 = vlr.gg average */

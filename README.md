@@ -33,7 +33,9 @@ python3 -m http.server 8000   # http://localhost:8000
 | `tools/fit_rating.py` | vlr.gg 레이팅을 기록(KPR, 데스, ADR, KAST, APR, FK/FD)으로 맞춘 식 -> `data/rating_formula.json` |
 | `tools/scrape_careers.py`, `tools/search_players.py`, `tools/build_careers.py` | vlr.gg 선수 페이지의 팀 경력, 대회별 기록 -> `data/careers.json`, `data/events.json` |
 | `tools/build_mapmeta.py` | 맵별 공수 균형, 팀 맵 강약 -> `data/mapmeta.json` |
-| `tools/fetch_birthdates.py` | Liquipedia에서 빠진 생년월일 채우기 (Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행) |
+| `tools/fetch_liquipedia.py` | Liquipedia 선수 페이지(생년월일, 팀 경력) 받기. Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행하고 `tools/raw/liquipedia_raw.json`을 커밋 |
+| `tools/merge_liquipedia.py` | Liquipedia 데이터를 vlr.gg 경력과 대조(겹치는 팀으로 동일인 확인)해 생년월일과 경력 날짜 병합, 불일치 목록은 `tools/liquipedia_review.txt` |
+| `tools/career_util.py` | vlr.gg / Liquipedia 경력 항목 정규화와 병합 |
 | `tools/calibrate.js` | 엔진 검증. `node tools/calibrate.js '{}' data/calibration.json` |
 
 ## 보정 결과 (1부 선수 238명, 같은 권역끼리 측정, 보정 후 기록 대비)
