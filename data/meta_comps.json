@@ -1,0 +1,14 @@
+{
+ "_note": "Map meta agents. slots: the user's list (one agent from each group is the standard pick). must and comp: topuplive.com, 'Valorant best agents for every map' (2026-07-22), must-pick agent and recommended 5-agent comp from its table.",
+ "source": ["user list (map standard agents)", "topuplive.com/ko/news/valorant-best-agents-for-every-map.html (2026-07-22)"],
+ "maps": {
+  "Abyss":   {"slots": [["Omen"], ["Sova"], ["Cypher"], ["Jett", "Neon"]], "must": "Omen", "comp": ["Jett", "Omen", "Sova", "Chamber", "Waylay"], "why": "넓은 시야와 낙사 지형"},
+  "Bind":    {"slots": [["Raze"], ["Brimstone", "Omen"], ["Cypher", "Viper"], ["Fade", "Gekko"]], "must": "Raze", "comp": ["Raze", "Fade", "Brimstone", "Viper", "Cypher"], "why": "미드가 없고 텔레포터 싸움이 핵심"},
+  "Corrode": {"slots": [["Fade"], ["Omen"], ["Cypher"], ["Raze", "Jett"]], "must": "Fade", "comp": ["Jett", "Clove", "Fade", "Chamber", "Waylay"], "why": "정보 수집과 진입을 함께 챙김"},
+  "Haven":   {"slots": [["Omen", "Clove"], ["Sova"], ["Killjoy", "Cypher"], ["Jett", "Phoenix"]], "must": "Omen", "comp": ["Neon", "Omen", "Sova", "Killjoy", "Breach"], "why": "3사이트 커버"},
+  "Lotus":   {"slots": [["Breach", "Fade"], ["Omen"], ["Cypher"], ["Raze", "Neon"]], "must": "Breach", "comp": ["Raze", "Breach", "Omen", "Killjoy", "Jett"], "why": "회전과 사이트 압박이 빠름"},
+  "Summit":  {"slots": [["Cypher"], ["Omen", "Clove"], ["Sova", "Fade"], ["Jett", "Neon"]], "must": "Cypher", "comp": ["Jett", "Sova", "Viper", "Phoenix", "Cypher"], "why": "시야 장악과 진입 기동력"},
+  "Sunset":  {"slots": [["Cypher"], ["Omen"], ["Fade", "Breach"], ["Raze", "Neon"]], "must": "Cypher", "comp": ["Raze", "Cypher", "Omen", "Sova", "Breach"], "why": "좁은 동선과 설치 후 싸움"},
+  "Ascent":  {"slots": [], "must": "Sova", "comp": ["Jett", "Sova", "Omen", "Killjoy", "Kayo"], "why": "개방된 구역과 긴 시야"}
+ }
+}
