@@ -160,6 +160,15 @@ function initUI() {
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
+  $("m-reset").onclick = () => {
+    const keys = [...new Set([$("m-a").value, $("m-b").value])], has = keys.some(k => AGS.has(k) || TACS.has(k));
+    if (has && !confirm(keys.map(teamName).join(", ") + "의 요원 조합과 공격/수비 설정(모든 맵)을 지우고 처음 상태로 되돌릴까요?")) return;
+    keys.forEach(k => { AGS.delete(k); TACS.delete(k); }); saveEdits();
+    $("m-tac").value = "both"; tacView = "*"; $("m-tmap").value = "*";
+    document.querySelectorAll("#m-maps select").forEach(x => x.value = "");
+    $("m-out").innerHTML = ""; $("m-msg").textContent = "설정을 초기화했습니다.";
+    renderTac(); renderTeamList(); if (keys.includes(curKey)) { renderComp(); $("e-reset").disabled = !isEdited(curKey); }
+  };
   $("m-smap").innerHTML = '<option value="*">맵 풀 전체 (' + DATA.maps.pool.length + '개)</option>' + DATA.maps.all.map(m => "<option>" + m + "</option>").join("");
   $("modal-x").onclick = closeModal; $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
@@ -297,7 +306,7 @@ function renderTac() {
   const avg = view !== "*" ? DATA.map_profile.maps[view].util : null;
   $("m-tac-body").innerHTML = keys.map((key, side) => {
     const ids = rosterOf(key).filter(Boolean); if (!ids.length) return '<div class="tac-team"><h4>' + esc(teamName(key)) + '</h4><p class="muted">선수가 없습니다.</p></div>';
-    let h = '<div class="tac-team"><h4>' + esc(teamName(key)) + (useSite ? ' <button class="small" data-autok="' + esc(key) + '">공격/수비 모두 자동</button>' : "") + "</h4>";
+    let h = '<div class="tac-team"><h4>' + esc(teamName(key)) + (useSite ? ' <button class="small" data-autok="' + esc(key) + '">공격/수비 모두 자동</button>' : "") + ' <button class="small" data-tresk="' + esc(key) + '" title="이 팀의 ' + (useComp && useSite ? "요원 조합과 공격/수비 설정" : useComp ? "요원 조합" : "공격/수비 설정") + '을 ' + (view === "*" ? "모든 맵에서" : "이 맵에서") + ' 지웁니다">초기화</button></h4>';
     if (useComp) {
       const T = sim.team(ids, compOpts(key)), eff = (view !== "*" && T.compMap[view]) || T.compBase, mine = (AGS.get(key) || {})[view] || {};
       h += '<table class="data compact"><thead><tr><th class="l">선수</th><th class="l">요원</th><th>숙련도</th></tr></thead><tbody>' + ids.map(id => {
@@ -331,6 +340,10 @@ function renderTac() {
     const key = el.dataset.sk, ss = mapSites(view);
     setTac(key, view, v => { const cur = {}; box.querySelectorAll('input[data-sk="' + key + '"]').forEach(i => cur[i.dataset.site] = Math.max(0, +i.value || 0)); v.atk = Object.fromEntries(ss.map(x => [x, cur[x]])); });
     renderTac();
+  });
+  box.querySelectorAll("button[data-tresk]").forEach(el => el.onclick = () => {
+    const key = el.dataset.tresk, clr = M => { const a = M.get(key); if (!a) return; if (view === "*") M.delete(key); else { delete a[view]; if (!Object.keys(a).length) M.delete(key); } };
+    if (useComp) clr(AGS); if (useSite) clr(TACS); saveEdits(); renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
   });
   box.querySelectorAll("button[data-autok]").forEach(el => el.onclick = () => { setTac(el.dataset.autok, view, v => { v.ap = "auto"; v.dp = "auto"; v.def = ""; }); renderTac(); });
   box.querySelectorAll("select[data-apk]").forEach(el => el.onchange = () => { setTac(el.dataset.apk, view, v => { v.ap = el.value === "default" && view === "*" ? "" : el.value; }); renderTac(); });
@@ -466,13 +479,23 @@ function renderFocus(ci) {
   projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
 }
 
+/* performance grade from the simulated vlr-scale rating. The spread a rating can have shrinks with the maps behind it:
+   measured in the engine (tools: 3,000 maps of tier-1 teams), one map has a per-player SD of 0.272 around the player's
+   own level and player levels have an SD of 0.066 (mean 0.995), so sd(n maps) = sqrt(0.066^2 + 0.272^2 / n).
+   z >= 1.5 S, 0.75 A, 0 B, -0.75 C, -1.5 D, below F (about 7 / 16 / 27 / 27 / 16 / 7 % of a normal spread). */
+const GRADES = [["S", 1.5], ["A", 0.75], ["B", 0], ["C", -0.75], ["D", -1.5], ["F", -Infinity]];
+function gradeOf(r, maps) { const sd = Math.sqrt(0.066 * 0.066 + 0.272 * 0.272 / Math.max(1, maps || 1)), z = (r - 0.995) / sd; return GRADES.find(g => z >= g[1])[0]; }
+function gradeBadge(r, maps) { const g = gradeOf(r, maps); return '<span class="grade g' + g + '" data-tip="레이팅 ' + fx(r, 2) + ", " + (maps > 1 ? fx(maps, 0) + "맵 평균" : "맵 1판") + " 기준 등급 (S, A, B, C, D, F)\">" + g + "</span>"; }
+const teamAcs = lines => { const r = lines.reduce((a, L) => a + L.rounds, 0); return r ? lines.reduce((a, L) => a + L.cs, 0) / r : 0; };
+const teamRt = lines => lines.length ? lines.reduce((a, L) => a + L.rating, 0) / lines.length : 0;
+
 /* box score table. lines: finished lines (sumLines); perMap: maps to divide counting stats by */
 function boxTable(el, lines, team, perMap, showReal) {
   const ag = new Map(team.pl.map(p => [p.id, p.ag])), order = team.pl.map(p => p.id);
   const rows = lines.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const m = perMap || 1, perM = perMap > 1;
   const real = (id, k, f) => { const p = P.get(id); return showReal && SR(p) ? '<span class="sub-real">실제 ' + f(SR(p)[k]) + "</span>" : ""; };
-  el.innerHTML = "<thead><tr><th>선수</th><th class=\"l\">요원</th><th>" + (perM ? "K / D / A (맵당)" : "K / D / A") + "</th><th>K/D</th><th>ACS</th><th>ADR</th><th>KAST</th><th>HS%</th><th>" + (perM ? "FK / FD (맵당)" : "FK / FD") + "</th><th>KPR</th><th>APR</th><th>" + (perM ? "3킬+ (맵당)" : "3킬+") + "</th><th>레이팅*</th></tr></thead><tbody>" +
+  el.innerHTML = "<thead><tr><th>선수</th><th class=\"l\">요원</th><th>" + (perM ? "K / D / A (맵당)" : "K / D / A") + "</th><th>K/D</th><th>ACS</th><th>ADR</th><th>KAST</th><th>HS%</th><th>" + (perM ? "FK / FD (맵당)" : "FK / FD") + "</th><th>KPR</th><th>APR</th><th>" + (perM ? "3킬+ (맵당)" : "3킬+") + "</th><th>레이팅*</th><th>등급**</th></tr></thead><tbody>" +
     rows.map(L => {
       const a = AG.find(x => x.en === L.agent) || AG[ag.get(L.id)], pid = P.has(L.id) ? L.id : null, multi = L.mk[3] + L.mk[4] + L.mk[5];
       return "<tr><td>" + (pid ? '<span class="pname" data-pid="' + esc(pid) + '">' + esc(L.name) + "</span>" : esc(L.name)) + '</td><td class="l">' + (a ? esc(a.ko) : "-") + "</td>" +
@@ -480,8 +503,8 @@ function boxTable(el, lines, team, perMap, showReal) {
         "<td>" + fx(L.kd, 2) + real(L.id, "kd", v => fx(v, 2)) + "</td><td>" + L.acs + real(L.id, "acs", v => fx(v, 0)) + "</td><td>" + L.adr + real(L.id, "adr", v => fx(v, 0)) + "</td><td>" + L.kastPct + "%" + real(L.id, "kast", v => fx(v, 0) + "%") +
         "</td><td>" + L.hsPct + "%" + real(L.id, "hs", v => fx(v, 0) + "%") + "</td><td>" + (perM ? fx(L.fk / m, 2) + " / " + fx(L.fd / m, 2) : L.fk + " / " + L.fd) + real(L.id, "fkfd", v => "비율 " + fx(v, 2)) +
         "</td><td>" + fx(L.kpr, 2) + real(L.id, "kpr", v => fx(v, 2)) + "</td><td>" + fx(L.apr, 2) + real(L.id, "apr", v => fx(v, 2)) + "</td><td>" + (perM ? fx(multi / m, 2) : multi) +
-        "</td><td><b>" + fx(L.rating, 2) + "</b>" + real(L.id, "r", v => fx(v, 2)) + "</td></tr>";
-    }).join("") + '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">* 레이팅은 vlr.gg 레이팅을 실제 기록으로 맞춘 식(KPR, 데스, ADR, KAST, APR, FK/FD)으로 계산. ' + (showReal ? "회색 숫자는 2023~26 실제 기록 가중 평균. " : "") + "요원은 팀 요원 조합 설정(설정 안 한 선수는 숙련도 순 자동). 여러 맵을 합친 표는 마지막 맵의 요원.</caption>";
+        "</td><td><b>" + fx(L.rating, 2) + "</b>" + real(L.id, "r", v => fx(v, 2)) + "</td><td>" + gradeBadge(L.rating, m) + "</td></tr>";
+    }).join("") + '<tr class="teamrow"><td>팀 평균</td><td class="l"></td><td></td><td></td><td><b>' + fx(teamAcs(rows), 0) + '</b></td><td colspan="7"></td><td><b>' + fx(teamRt(rows), 2) + "</b></td><td>" + gradeBadge(teamRt(rows), m) + "</td></tr></tbody>" + '<caption style="caption-side:bottom;text-align:left" class="muted">* 레이팅은 vlr.gg 레이팅을 실제 기록으로 맞춘 식(KPR, 데스, ADR, KAST, APR, FK/FD)으로 계산. ' + (showReal ? "회색 숫자는 2023~26 실제 기록 가중 평균. " : "") + "요원은 팀 요원 조합 설정(설정 안 한 선수는 숙련도 순 자동). 여러 맵을 합친 표는 마지막 맵의 요원. ** 등급은 시뮬 레이팅을 같은 맵 수에서 나올 수 있는 분포와 비교한 것(S 상위 약 7%, A 16%, B 27%, C 27%, D 16%, F 하위 7%). 맵 1판은 흔들림이 커서 같은 레이팅이라도 여러 맵 평균보다 낮은 등급이 나옵니다.</caption>";
 }
 
 /* ------------------------------------------------------------------ charts */
@@ -616,11 +639,16 @@ async function matchMany() {
   let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 시리즈 승률</div><div class="v">' + pct(pa) + '</div><div class="s">95% 범위 +-' + pct(e) + "</div></div>" +
     '<div class="tile"><div class="k">' + esc(B.name) + ' 시리즈 승률</div><div class="v">' + pct(1 - pa) + '</div><div class="s">Bo' + bo + "</div></div>" +
     '<div class="tile"><div class="k">' + esc(A.name) + ' 맵 승률</div><div class="v">' + pct(mw / maps) + '</div><div class="s">' + maps.toLocaleString() + "맵</div></div>" +
-    '<div class="tile"><div class="k">맵당 라운드</div><div class="v">' + fx(rd[0] / maps) + " : " + fx(rd[1] / maps) + '</div><div class="s">' + esc(A.name) + " : " + esc(B.name) + "</div></div></div>";
+    '<div class="tile"><div class="k">맵당 라운드</div><div class="v">' + fx(rd[0] / maps) + " : " + fx(rd[1] / maps) + '</div><div class="s">' + esc(A.name) + " : " + esc(B.name) + "</div></div>" +
+    acsTiles([A, B], acc, maps) + "</div>";
   h += '<div class="card"><div class="card-h"><h3>세트 스코어 분포</h3><span class="muted">' + esc(A.name) + " 기준</span></div><div class=\"h2h\">" + keys.map(k => "<div>" + k + '</div><div class="bar" data-tip="' + k + ": " + pct(score[k] / N) + '"><div style="width:' + (score[k] / N * 100).toFixed(1) + '%"></div></div><div class="num">' + pct(score[k] / N) + "</div>").join("") + "</div></div>";
   [0, 1].forEach(t => { h += '<div class="card"><div class="card-h"><h3>' + esc([A, B][t].name) + ' 측정 기록</h3><span class="muted">' + maps.toLocaleString() + '맵 평균</span></div><div class="scroll"><table class="data" id="mm' + t + '"></table></div></div>'; });
   $("m-out").innerHTML = h;
   [0, 1].forEach(t => boxTable($("mm" + t), acc[t], [A, B][t], maps, true));
+}
+function acsTiles(TT, lines, maps) {
+  return [0, 1].map(t => '<div class="tile"><div class="k">' + esc(TT[t].name) + ' 예상 평균 ACS</div><div class="v">' + fx(teamAcs(lines[t]), 0) + " " + gradeBadge(teamRt(lines[t]), maps) + '</div><div class="s">팀 평균 레이팅 ' + fx(teamRt(lines[t]), 2) + ", 최고 ACS " +
+    (lines[t].length ? (L => esc(L.name) + " " + L.acs)(lines[t].slice().sort((a, b) => b.acs - a.acs)[0]) : "-") + "</div></div>").join("");
 }
 function matchOne() {
   const tm = matchTeams(); if (!tm) return; const [A, B] = tm, bo = +$("m-bo").value;
@@ -672,7 +700,7 @@ async function scrim() {
   }
   btn.disabled = false; $("m-msg").textContent = "스크림 시드 " + seed;
   const tot = res.reduce((a, r) => ({ w: a.w + r.w, n: a.n + r.n }), { w: 0, n: 0 });
-  let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 스크림 맵 승률</div><div class="v">' + pct(tot.w / tot.n) + '</div><div class="s">' + tot.n.toLocaleString() + "맵, 95% 범위 +-" + pct(1.96 * Math.sqrt(tot.w / tot.n * (1 - tot.w / tot.n) / tot.n)) + "</div></div></div>";
+  let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 스크림 맵 승률</div><div class="v">' + pct(tot.w / tot.n) + '</div><div class="s">' + tot.n.toLocaleString() + "맵, 95% 범위 +-" + pct(1.96 * Math.sqrt(tot.w / tot.n * (1 - tot.w / tot.n) / tot.n)) + "</div></div>" + acsTiles([A, B], [0, 1].map(t => sim.sumLines(res.flatMap(x => x.box[t]))), tot.n) + "</div>";
   h += '<div class="card"><div class="card-h"><h3>맵별 스크림 결과</h3><span class="muted">' + esc(A.name) + " 기준, 맵마다 " + N + '판</span></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">맵</th><th>맵 승률</th><th>평균 스코어</th><th>공격 라운드 승률</th><th>수비 라운드 승률</th><th class="l">' + esc(A.name) + ' 조합</th><th class="l">' + esc(B.name) + " 조합</th></tr></thead><tbody>" +
     res.map((r, i) => '<tr class="click" data-sv="' + i + '"><td class="l">' + esc(r.map) + "</td><td><b>" + pct(r.w / r.n) + "</b></td><td>" + fx(r.ra / r.n) + " : " + fx(r.rb / r.n) + "</td><td>" + pct(r.atk[0] / r.atk[1]) + "</td><td>" + pct(r.def[0] / r.def[1]) +
       '</td><td class="l">' + esc(r.comp[0]) + '</td><td class="l">' + esc(r.comp[1]) + "</td></tr>").join("") + '</tbody></table></div><p class="muted">맵 행을 누르면 그 맵의 선수 기록을 봅니다.</p></div>';

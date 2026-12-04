@@ -179,3 +179,14 @@ label.sm { font-size: 13px; }
 .tacbox + .row { margin-top: 12px; }
 td.pos { color: var(--good, #3fb68b); font-weight: 600; }
 td.neg { color: var(--bad, #ff6b6b); font-weight: 600; }
+
+/* performance grade: the letter carries the meaning, the color only helps scanning (high = warm gold/green, low = orange/red) */
+.grade { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 4px; font-weight: 800; font-size: 12px; line-height: 18px; text-align: center; color: #111214; vertical-align: middle; }
+.grade.gS { background: #f2c14e; }
+.grade.gA { background: #3cc46a; }
+.grade.gB { background: #6fa8e8; }
+.grade.gC { background: #8a8b90; }
+.grade.gD { background: #e7893f; }
+.grade.gF { background: #eb6263; }
+.tile .v .grade { font-size: 15px; line-height: 24px; min-width: 28px; }
+tr.teamrow td { border-top: 2px solid var(--line); font-weight: 600; }
