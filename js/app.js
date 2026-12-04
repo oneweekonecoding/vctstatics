@@ -150,6 +150,8 @@ function initUI() {
   ["db-q", "db-tier", "db-region", "db-role", "db-status", "db-real"].forEach(id => $(id).addEventListener("input", renderDB));
   $("c-map").onchange = e => { compView = e.target.value; renderComp(); };
   $("c-reset").onclick = () => { const a = AGS.get(curKey); if (!a) return; delete a[compView]; if (!Object.keys(a).length) AGS.delete(curKey); saveEdits(); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(curKey); };
+  $("db-cmp").onclick = () => openCompare(CMP.slice());
+  $("db-cmpclr").onclick = () => { CMP = []; renderDB(); };
   $("e-cmp").onclick = () => openCompare(rosterOf(curKey).filter(Boolean));
   $("e-reset").onclick = () => { if (!curKey) return; resetTeam(curKey); note(teamName(curKey) + "의 로스터, 요원 조합, 전술 설정을 원래대로 되돌렸습니다. 이 팀에서 데려온 선수와 다른 팀으로 보낸 선수도 원래 팀으로 돌아갑니다."); refreshAll(); };
   $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터, 요원 조합, 전술 설정을 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); AGS = new Map(); TACS = new Map(); saveEdits(); rebuildHolder(); refreshAll(); };
@@ -178,6 +180,7 @@ function initUI() {
     const add = e.target.closest("[data-add]"); if (add) { addPlayer(add.dataset.add); return; }
     const rm = e.target.closest("[data-rm]"); if (rm) { removeSlot(+rm.dataset.rm); return; }
     const tk = e.target.closest("[data-team]"); if (tk) { selectTeam(tk.dataset.team); return; }
+    if (e.target.closest("[data-dbck]")) return;
     const pn = e.target.closest("[data-pid]"); if (pn) { openPlayer(pn.dataset.pid); return; }
   });
   initTips(); renderCal();
@@ -1150,15 +1153,22 @@ async function scrimLeague() {
   renderDetail($("sl-detail"), D, [A], { map: maps, opp: opp.map(o => o.T.name) });
   btn.disabled = false; $("s-msg").textContent = "권역 스크림 시드 " + seed;
 }
+function updDbCmp() { const b = $("db-cmp"); if (!b) return; b.textContent = "선택한 선수 비교 (" + CMP.length + "/5)"; b.disabled = !CMP.length; $("db-cmpclr").disabled = !CMP.length; }
 function renderDB() {
   const list = filterPlayers("db");
   const col = DBCOL[dbSort.c], val = p => { const v = col[1](p); return v == null ? (dbSort.dir < 0 ? -1e9 : 1e9) : v; };
   list.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y) : x - y) * dbSort.dir; });
   const show = list.slice(0, 300);
   $("db-count").textContent = list.length.toLocaleString() + "명" + (list.length > 300 ? " (상위 300명 표시)" : "");
-  $("db-table").innerHTML = "<thead><tr>" + DBCOL.map((c, i) => '<th data-c="' + i + '" class="' + (c[2] === "l" ? "l " : "") + (i === dbSort.c ? "sorted" : "") + '">' + c[0] + (i === dbSort.c ? (dbSort.dir < 0 ? " v" : " ^") : "") + "</th>").join("") + "</tr></thead><tbody>" +
-    show.map(p => '<tr class="click" data-pid="' + esc(p.id) + '">' + DBCOL.map(c => { const v = c[1](p); return '<td class="' + (c[2] === "l" ? "l" : "") + '">' + (v == null ? "-" : typeof c[2] === "number" ? fx(v, c[2]) : esc(v)) + (c[0] === "선수" && p.est ? ' <span class="badge">추정</span>' : "") + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
-  $("db-table").querySelectorAll("th").forEach(th => th.onclick = () => { const c = +th.dataset.c; dbSort = { c, dir: dbSort.c === c ? -dbSort.dir : (DBCOL[c][2] === "l" ? 1 : -1) }; renderDB(); });
+  $("db-table").innerHTML = "<thead><tr><th title=\"비교할 선수 선택 (최대 5명)\">비교</th>" + DBCOL.map((c, i) => '<th data-c="' + i + '" class="' + (c[2] === "l" ? "l " : "") + (i === dbSort.c ? "sorted" : "") + '">' + c[0] + (i === dbSort.c ? (dbSort.dir < 0 ? " v" : " ^") : "") + "</th>").join("") + "</tr></thead><tbody>" +
+    show.map(p => '<tr class="click" data-pid="' + esc(p.id) + '"><td><input type="checkbox" data-dbck="' + esc(p.id) + '"' + (CMP.includes(p.id) ? " checked" : "") + "></td>" + DBCOL.map(c => { const v = c[1](p); return '<td class="' + (c[2] === "l" ? "l" : "") + '">' + (v == null ? "-" : typeof c[2] === "number" ? fx(v, c[2]) : esc(v)) + (c[0] === "선수" && p.est ? ' <span class="badge">추정</span>' : "") + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
+  $("db-table").querySelectorAll("input[data-dbck]").forEach(el => el.onchange = () => {
+    const id = el.dataset.dbck;
+    if (el.checked) { if (CMP.length >= 5) { el.checked = false; $("db-cmp").textContent = "최대 5명까지 비교합니다"; setTimeout(updDbCmp, 1500); return; } CMP.push(id); } else CMP = CMP.filter(x => x !== id);
+    updDbCmp();
+  });
+  updDbCmp();
+  $("db-table").querySelectorAll("th[data-c]").forEach(th => th.onclick = () => { const c = +th.dataset.c; dbSort = { c, dir: dbSort.c === c ? -dbSort.dir : (DBCOL[c][2] === "l" ? 1 : -1) }; renderDB(); });
 }
 
 /* ------------------------------------------------------------------ player modal */

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204120241">
+<link rel="stylesheet" href="css/style.css?v=20261204120511">
 </head>
 <body>
 <header class="top">
@@ -231,7 +231,7 @@
 <!-- ===================== 4. 선수 DB ===================== -->
 <section id="tab-db" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>선수 DB</h2><div class="row gap"><span class="muted" id="db-count"></span><button class="small" data-cmp="">선수 비교</button></div></div>
+    <div class="card-h"><h2>선수 DB</h2><div class="row gap"><span class="muted" id="db-count"></span><button id="db-cmp" class="small primary" disabled>선택한 선수 비교 (0/5)</button><button id="db-cmpclr" class="small ghost" disabled>선택 해제</button></div></div>
     <div class="row wrap gap">
       <input id="db-q" class="grow" type="search" placeholder="닉네임, 팀, 국적 검색">
       <select id="db-tier"><option value="">전체 티어</option><option value="1">1부</option><option value="2">2부</option></select>
@@ -344,8 +344,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204120241";</script>
-<script src="engine/sim_core.js?v=20261204120241"></script>
-<script src="js/app.js?v=20261204120241"></script>
+<script>window.VCT_VER = "20261204120511";</script>
+<script src="engine/sim_core.js?v=20261204120511"></script>
+<script src="js/app.js?v=20261204120511"></script>
 </body>
 </html>
