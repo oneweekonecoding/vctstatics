@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204125619">
+<link rel="stylesheet" href="css/style.css?v=20261204125855">
 </head>
 <body>
 <header class="top">
@@ -215,13 +215,7 @@
           <label>낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
           <label>탐색량 <select id="m-rq"><option value="0">빠르게</option><option value="1" selected>보통</option><option value="2">정밀</option></select></label>
         </div>
-        <div class="shapebox"><span class="lbl">포지션 구성 (타/감/연/척)</span><div id="m-rshape" class="chips">
-          <label class="chip"><input type="checkbox" value="duelist" checked> 2/1/1/1</label>
-          <label class="chip"><input type="checkbox" value="sentinel" checked> 1/2/1/1</label>
-          <label class="chip"><input type="checkbox" value="controller" checked> 1/1/2/1</label>
-          <label class="chip"><input type="checkbox" value="initiator" checked> 1/1/1/2</label>
-          <label class="chip" data-tip="역할 수가 위 네 가지와 달라도(예: 타격대 없음) 정보, 진입, 연막을 갖추면 허용"><input type="checkbox" value="other" checked> 그 외</label>
-        </div></div>
+        <div class="shapebox"><span class="lbl">포지션 구성 (타격대/감시자/전략가/척후대), 끌어서 우선순위 지정</span><div id="m-rshape" class="plist"></div></div>
         <div class="shapebox" id="m-rroles"></div>
       </details>
     </div>
@@ -346,8 +340,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204125619";</script>
-<script src="engine/sim_core.js?v=20261204125619"></script>
-<script src="js/app.js?v=20261204125619"></script>
+<script>window.VCT_VER = "20261204125855";</script>
+<script src="engine/sim_core.js?v=20261204125855"></script>
+<script src="js/app.js?v=20261204125855"></script>
 </body>
 </html>

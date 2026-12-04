@@ -186,7 +186,7 @@ function initUI() {
   initTips(); renderCal();
   selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
   fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
-  renderDB(); renderTac(); renderRoleFix();
+  renderDB(); renderTac(); renderRoleFix(); renderShapes();
 }
 function showTab(t) {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
@@ -265,7 +265,7 @@ function setPrio(key, pid, list) {
 /* drag to reorder: pointer events, so mouse and touch both work */
 function dragList(box, onDone) {
   box.querySelectorAll(".pchip").forEach(ch => ch.onpointerdown = e => {
-    if (e.button) return; e.preventDefault(); ch.classList.add("drag"); let moved = false;
+    if (e.button || e.target.closest("input, button, select")) return; e.preventDefault(); ch.classList.add("drag"); let moved = false;
     const mv = ev => {
       const t = document.elementFromPoint(ev.clientX, ev.clientY), o = t && t.closest(".pchip");
       if (!o || o === ch || o.parentNode !== ch.parentNode) return;
@@ -821,10 +821,10 @@ let dbSort = { c: 7, dir: -1 };
 const REC_Q = [[4, 200, 2, 400, 600], [6, 300, 2, 800, 1200], [8, 500, 3, 1500, 2500]];   /* finalists, maps, kept, maps, check maps */
 /* positions: duelist (타격), sentinel (감시, Viper included), controller (연막), initiator (척후); every position 1 or 2
    players, so one position has 2. shape: a list of the allowed count patterns (null = any of the four) */
-const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격", sentinel: "감시", controller: "연막", initiator: "척후" };
+const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격대", sentinel: "감시자", controller: "전략가", initiator: "척후대" };
 const SHAPES = { any: null, duelist: [2, 1, 1, 1], sentinel: [1, 2, 1, 1], controller: [1, 1, 2, 1], initiator: [1, 1, 1, 2] };
 const posCount = ags => { const c = { duelist: 0, sentinel: 0, controller: 0, initiator: 0 }; ags.forEach(i => { if (AG[i] && c[AG[i].role] != null) c[AG[i].role]++; }); return c; };
-const shapeLabel = ags => { const c = posCount(ags); return POS.map(r => c[r] + POSKO[r]).join(" / ") + (!c.controller && ags.some(i => AG[i] && AG[i].en === "Viper") ? " (연막은 바이퍼)" : ""); };
+const shapeLabel = ags => { const c = posCount(ags); return POS.map(r => POSKO[r] + " " + c[r]).join(" / ") + (!c.controller && ags.some(i => AG[i] && AG[i].en === "Viper") ? " (연막은 바이퍼)" : ""); };
 /* comp roles (data/agent_roles.json, namu.wiki 발로란트/요원): a comp needs info, space and entry; every comp has a smoke
    agent; 3+ agents of one role breaks the balance; one agent carrying two of the jobs alone is fragile.
    info, entry: summed agent weights, capped at 1. space: main smoke 0.6 (sub smoke only 0.35) + pressure/denial agents.
@@ -847,6 +847,22 @@ function roleFit(ags) {
 }
 /* shape: { pats: position patterns allowed, other: also any other shape (each role at most 2) that meets roleFit.ok };
    null = all four patterns and other */
+/* position-pattern chips (scrim tab, recommendation settings): ticked = allowed, order = priority. A comp's pattern at
+   rank r of n chips adds (n - 1 - r) / (n - 1) x SHAPE_PRIO_W %p of round share when comps are ranked (the first chip
+   the full amount, the last none). The order is kept in the browser. */
+const SHAPE_KEYS = ["duelist", "sentinel", "controller", "initiator", "other"], SHAPE_PRIO_W = 1, SHAPE_STORE = "vct_shape_order";
+const SHAPE_NAME = { duelist: "2/1/1/1", sentinel: "1/2/1/1", controller: "1/1/2/1", initiator: "1/1/1/2", other: "그 외" };
+const SHAPE_TIP = { duelist: "타격대 2명", sentinel: "감시자 2명", controller: "전략가 2명", initiator: "척후대 2명", other: "위 네 가지와 다른 구성(예: 타격대 없음)도 정보, 진입, 연막을 갖추면 허용" };
+let SHAPE_ORDER = (() => { try { const o = JSON.parse(localStorage.getItem(SHAPE_STORE) || "null"); if (Array.isArray(o) && o.length === SHAPE_KEYS.length && SHAPE_KEYS.every(k => o.includes(k))) return o; } catch (e) { /* private mode */ } return SHAPE_KEYS.slice(); })();
+const SHAPE_OFF = new Set();
+function renderShapes() {
+  const box = $("m-rshape"); if (!box) return;
+  box.innerHTML = SHAPE_ORDER.map((k, i) => '<span class="pchip' + (SHAPE_OFF.has(k) ? "" : " on") + '" data-sh="' + k + '" data-tip="' + esc((i + 1) + "순위: " + SHAPE_TIP[k]) + '"><input type="checkbox" value="' + k + '"' + (SHAPE_OFF.has(k) ? "" : " checked") + "> " + (i + 1) + ". " + SHAPE_NAME[k] + "</span>").join("");
+  box.querySelectorAll("input").forEach(el => el.onchange = () => { if (el.checked) SHAPE_OFF.delete(el.value); else SHAPE_OFF.add(el.value); renderShapes(); });
+  dragList(box, b => { SHAPE_ORDER = [...b.children].map(c => c.dataset.sh); try { localStorage.setItem(SHAPE_STORE, JSON.stringify(SHAPE_ORDER)); } catch (e) { /* private mode */ } renderShapes(); });
+}
+const shapeKeyOf = ags => { const c = posCount(ags); const k = SHAPE_KEYS.find(k => SHAPES[k] && POS.every((r, i) => c[r] === SHAPES[k][i])); return k || "other"; };
+const shapePrio = ags => { const n = SHAPE_ORDER.length, r = SHAPE_ORDER.indexOf(shapeKeyOf(ags)); return r < 0 ? 0 : (n - 1 - r) / (n - 1); };
 function compOk(ags, shape) {
   if (new Set(ags).size !== ags.length) return false;
   const c = posCount(ags); if (POS.some(r => c[r] > 2)) return false;
@@ -945,7 +961,7 @@ async function recommend() {
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
   const rw = META_W[+$("m-rrecent").value], ow = ROLE_W[+$("m-rrole").value];
-  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return (f ? mw / 100 * f.fit : 0) + rw / 100 * recentFit(X.pl, agsOf(c)) + ow / 100 * roleFit(agsOf(c)).fit; };
+  const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return (f ? mw / 100 * f.fit : 0) + rw / 100 * recentFit(X.pl, agsOf(c)) + ow / 100 * roleFit(agsOf(c)).fit + SHAPE_PRIO_W / 100 * shapePrio(agsOf(c)); };
   const edge = (map, c) => Ys.reduce((t, Y) => t + sim.compEdge(X, Y, map, c), 0) / Ys.length + bonus(map, c) * 200;   /* 1 edge unit is about 0.5%p of round share */
   /* position patterns ticked: all four (or none) = any */
   const shAll = document.querySelectorAll("#m-rshape input").length, shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value),
@@ -1002,7 +1018,7 @@ async function recommend() {
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted small'>" + [
       skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
-      shape ? "구성 " + shape.pats.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join("/")).concat(shape.other ? ["그 외 역할 분담 충족"] : []).join(", ") : "",
+      shape ? "구성 " + shape.pats.map(sh => sh.join("/")).concat(shape.other ? ["그 외 역할 분담 충족"] : []).join(", ") : "",
       X.pl.some(fixedOf) ? "고정 " + X.pl.filter(fixedOf).map(p => esc(p.name) + " " + esc(fixedOf(p))).join(", ") : "",
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
