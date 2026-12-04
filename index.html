@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204100910">
+<link rel="stylesheet" href="css/style.css?v=20261204110410">
 </head>
 <body>
 <header class="top">
@@ -139,6 +139,20 @@
     <div class="card">
       <div class="card-h"><h3>선수별 레이팅 변화 예상</h3></div>
       <div id="sz-proj" class="viz"></div>
+    </div>
+    <div id="sz-future" hidden>
+      <div class="card">
+        <div class="card-h"><h3>3년 예상: 정규 시즌 평균 순위</h3><span class="muted" id="sz-fut-note"></span></div>
+        <div id="sz-fut-place" class="viz"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>3년 예상: 팀 평균 레이팅 증감</h3><span class="muted">첫 시즌 대비</span></div>
+        <div id="sz-fut-rt" class="viz"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>3년 예상: 팀 평균 ACS 증감</h3><span class="muted">첫 시즌 대비</span></div>
+        <div id="sz-fut-acs" class="viz"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -332,8 +346,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204100910";</script>
-<script src="engine/sim_core.js?v=20261204100910"></script>
-<script src="js/app.js?v=20261204100910"></script>
+<script>window.VCT_VER = "20261204110410";</script>
+<script src="engine/sim_core.js?v=20261204110410"></script>
+<script src="js/app.js?v=20261204110410"></script>
 </body>
 </html>

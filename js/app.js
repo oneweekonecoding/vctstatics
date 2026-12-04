@@ -487,6 +487,28 @@ async function runSeason() {
       if (run % 2000 === 1999) { bar.style.width = (85 + 15 * run / LEAGUE_RUNS) + "%"; await frame(); }
     }
     LAST = { L, T, keys, n, M, bo, games, poK, years, seed, pm, acc, mapsN, rw, rt, place, wins, po, champ, fin, runs: LEAGUE_RUNS };
+    /* the next three seasons: rosters aged 1, 2, 3 more years (same rosters, no transfers), fewer maps per pair */
+    const FM = Math.max(50, Math.round(M / 2)), FR = 5000, avgRtOf = (k, y) => { const ps = rosterOf(k).filter(Boolean).map(id => P.get(id)); return avg(ps.map(p => projRt(p, y)).concat(new Array(5 - ps.length).fill(STANDIN_RT()))); };
+    const fut = { years: [0, 1, 2, 3].map(d => BASE_YEAR + years + d), M: FM, runs: FR, place: T.map(() => []), rt: T.map(() => []), acs: T.map(() => []) };
+    T.forEach((t, i) => { fut.place[i].push(place[i].reduce((a, c, k) => a + c * (k + 1), 0) / LEAGUE_RUNS); fut.rt[i].push(avgRtOf(keys[i], years)); fut.acs[i].push(teamAcs(acc[i])); });
+    for (let d = 1; d <= 3; d++) {
+      $("season-msg").textContent = fut.years[d] + " 시즌 예상 측정 중..."; bar.style.width = (100 * (d - 1) / 3) + "%"; await frame();
+      const TY = keys.map(k => buildTeam(k, years + d)), pmY = TY.map(() => new Array(n).fill(0.5)), cs = new Array(n).fill(0), rr = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) { for (let j = i + 1; j < n; j++) {
+        let w = 0;
+        for (let k = 0; k < FM; k++) { const r = sim.simulateMap(TY[i], TY[j], { map: pool[k % pool.length], startAtk: k % 2 }); if (r.winner === 0) w++;
+          r.box[0].forEach(L => { cs[i] += L.cs; rr[i] += L.rounds; }); r.box[1].forEach(L => { cs[j] += L.cs; rr[j] += L.rounds; }); }
+        pmY[i][j] = w / FM; pmY[j][i] = 1 - w / FM;
+      } if (i % 3 === 2) { bar.style.width = (100 * (d - 1 + i / n) / 3) + "%"; await frame(); } }
+      const ap = new Array(n).fill(0), ser = (a, b) => { const need = Math.ceil(bo / 2), p = pmY[a][b]; let x = 0, y = 0; while (x < need && y < need) (rnd() < p ? x++ : y++); return [x, y]; };
+      for (let run = 0; run < FR; run++) {
+        const w = new Array(n).fill(0), md = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let g = 0; g < games; g++) { const [x, y] = ser(i, j); w[x > y ? i : j]++; md[i] += x - y; md[j] += y - x; }
+        w.map((v, i) => [v * 1000 + md[i] + rnd() * 0.1, i]).sort((a, b) => b[0] - a[0]).forEach((x, pl) => ap[x[1]] += pl + 1);
+      }
+      T.forEach((t, i) => { fut.place[i].push(ap[i] / FR); fut.rt[i].push(avgRtOf(keys[i], years + d)); fut.acs[i].push(rr[i] ? cs[i] / rr[i] : 0); });
+    }
+    LAST.fut = fut;
     renderSeason();
     $("season-msg").textContent = "시드 " + seed;
   } catch (e) { console.error(e); $("season-msg").textContent = "오류: " + e.message; }
@@ -526,6 +548,7 @@ function renderFocus(ci) {
   $("sz-box-note").textContent = T[ci].name + ", " + R.mapsN[ci].toLocaleString() + "맵 평균 (" + yr + " 시즌 레이팅 기준)";
   boxTable($("sz-box"), R.acc[ci], T[ci], R.mapsN[ci], true);
   projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
+  renderFuture(ci);
 }
 
 /* performance grade from the simulated vlr-scale rating. The spread a rating can have shrinks with the maps behind it:
@@ -557,6 +580,15 @@ function boxTable(el, lines, team, perMap, showReal) {
 }
 
 /* ------------------------------------------------------------------ charts */
+const sgn = (v, d) => (v >= -0.5 * Math.pow(10, -d) ? "+" : "") + (Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d);
+/* axis that fits the data tightly: the smallest round step (0.01, 0.02, 0.05, 0.1, ...) giving at most maxT intervals */
+function niceAxis(vals, maxT, minPad) {
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(minPad || 0.005, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100], st = steps.find(x => Math.ceil(hi / x - 1e-9) - Math.floor(lo / x + 1e-9) <= (maxT || 6)) || 100;
+  const a = Math.floor(lo / st + 1e-9) * st, b = Math.ceil(hi / st - 1e-9) * st, ticks = [];
+  for (let v = a; v <= b + st / 2; v += st) ticks.push(+v.toFixed(4));
+  return { lo: a, hi: b, ticks };
+}
 function barPath(x, y, w, h, r) { r = Math.min(r, w / 2, h); return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z"; }
 function placeChart(el, probs, poK) {
   const W = Math.max(320, el.clientWidth || 560), H = 230, ml = 40, mr = 8, mt = 22, mb = 30, n = probs.length, iw = W - ml - mr, ih = H - mt - mb;
@@ -578,21 +610,53 @@ function placeChart(el, probs, poK) {
 }
 function projChart(el, ids, years) {
   if (!ids.length) { el.innerHTML = ""; return; }
-  const W = Math.max(320, el.clientWidth || 560), H = 260, ml = 36, mr = 16, mt = 14, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
+  /* plotted as the change from the 2026 rating, so a few hundredths of a point stay visible */
+  const W = Math.max(320, el.clientWidth || 560), H = 260, ml = 54, mr = 16, mt = 14, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
   const series = ids.map(id => { const p = P.get(id), known = hasAge(p); const pts = [{ year: BASE_YEAR, ovr: p.rt, age: ageOf(p) }];
     for (let k = 1; k <= years; k++) { const a = known ? sim.projectPlayer(id, k).path[k - 1] : null; pts.push({ year: BASE_YEAR + k, ovr: a ? rtAt(p, a.ovr) : p.rt, age: a ? a.age : null }); }
-    return { p, known, pts }; });
-  const all = series.flatMap(s => s.pts.map(q => q.ovr)), lo = Math.floor((Math.min(...all) - 0.02) * 20) / 20, hi = Math.ceil((Math.max(...all) + 0.02) * 20) / 20;
+    pts.forEach(q => q.d = q.ovr - p.rt); return { p, known, pts }; });
+  const ax = niceAxis(series.flatMap(s => s.pts.map(q => q.d)).concat(0), 8, 0.002), lo = ax.lo, hi = ax.hi;
   const x = yv => ml + (yv - BASE_YEAR) / years * iw, y = v => mt + ih - (v - lo) / (hi - lo) * ih;
   let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="선수별 레이팅 변화 예상">';
-  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v.toFixed(2) + "</text>"; }
+  ax.ticks.forEach(v => { s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (Math.abs(v) < 1e-9 ? "var(--text-secondary)" : "var(--grid)") + '"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + sgn(v, 3) + "</text>"; });
   for (let k = 0; k <= years; k++) s += '<text x="' + x(BASE_YEAR + k) + '" y="' + (H - 8) + '" text-anchor="middle">' + (BASE_YEAR + k) + "</text>";
-  series.forEach((se, i) => { s += '<polyline fill="none" stroke="' + SERIES[i] + '" stroke-width="2"' + (se.known ? "" : ' stroke-dasharray="4 4"') + ' points="' + se.pts.map(q => x(q.year) + "," + y(q.ovr)).join(" ") + '"/>'; });
+  series.forEach((se, i) => { s += '<polyline fill="none" stroke="' + SERIES[i] + '" stroke-width="2"' + (se.known ? "" : ' stroke-dasharray="4 4"') + ' points="' + se.pts.map(q => x(q.year) + "," + y(q.d)).join(" ") + '"/>'; });
   series.forEach((se, i) => se.pts.forEach(q => {
-    s += '<circle cx="' + x(q.year) + '" cy="' + y(q.ovr) + '" r="4" fill="' + SERIES[i] + '" stroke="var(--surface-1)" stroke-width="2"/>';
-    s += '<circle class="hit" cx="' + x(q.year) + '" cy="' + y(q.ovr) + '" r="11" data-tip="' + esc(se.p.name + " " + q.year + ": 레이팅 " + q.ovr.toFixed(3) + (q.age ? " (만 " + q.age + "세)" : " (나이 미상, 변화 없음으로 처리)")) + '"/>';
+    s += '<circle cx="' + x(q.year) + '" cy="' + y(q.d) + '" r="4" fill="' + SERIES[i] + '" stroke="var(--surface-1)" stroke-width="2"/>';
+    s += '<circle class="hit" cx="' + x(q.year) + '" cy="' + y(q.d) + '" r="11" data-tip="' + esc(se.p.name + " " + q.year + ": 레이팅 " + q.ovr.toFixed(3) + " (" + sgn(q.d, 3) + ")" + (q.age ? ", 만 " + q.age + "세" : ", 나이 미상이라 변화 없음")) + '"/>';
   }));
-  el.innerHTML = s + '</svg><div class="legend">' + series.map((se, i) => '<span><i style="background:' + SERIES[i] + '"></i>' + esc(se.p.name) + (se.known ? "" : ' <span class="muted">나이 미상(점선)</span>') + "</span>").join("") + "</div>";
+  el.innerHTML = s + '</svg><div class="legend">' + series.map((se, i) => { const e = se.pts[se.pts.length - 1]; return '<span><i style="background:' + SERIES[i] + '"></i>' + esc(se.p.name) + " " + se.p.rt.toFixed(3) + " > " + e.ovr.toFixed(3) + (se.known ? "" : ' <span class="muted">나이 미상(점선)</span>') + "</span>"; }).join("") + '<span class="muted">세로축은 ' + BASE_YEAR + " 대비 증감</span></div>";
+}
+function trendChart(el, names, years, vals0, focus, label, invert, delta, dec) {
+  dec = dec || 2;
+  const vals = delta ? vals0.map(v => v.map(x => x - v[0])) : vals0;
+  const W = Math.max(320, el.clientWidth || 640), H = Math.max(240, 22 * names.length + 40), ml = 58, mr = 124, mt = 12, mb = 26, iw = W - ml - mr, ih = H - mt - mb;
+  const ax = niceAxis(vals.flat().concat(delta ? [0] : []), delta ? 8 : 6, delta ? Math.pow(10, -dec) : 0.005); if (invert && ax.lo < 1) { ax.lo = 1; ax.ticks = [1].concat(ax.ticks.filter(t => t > 1)); } const x = k => ml + k / (years.length - 1) * iw, y = v => invert ? mt + (v - ax.lo) / (ax.hi - ax.lo) * ih : mt + ih - (v - ax.lo) / (ax.hi - ax.lo) * ih;
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(label) + '">';
+  ax.ticks.forEach(v => { s += '<line x1="' + ml + '" x2="' + (ml + iw) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (delta && Math.abs(v) < 1e-9 ? "var(--text-secondary)" : "var(--grid)") + '"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + (delta ? sgn(v, dec) : v.toFixed(dec)) + "</text>"; });
+  years.forEach((yr, k) => { s += '<text x="' + x(k) + '" y="' + (H - 6) + '" text-anchor="middle">' + yr + "</text>"; });
+  const order = names.map((_, i) => i).sort((a, b) => (a === focus) - (b === focus));
+  order.forEach(i => { const f = i === focus; s += '<polyline class="tl" data-ti="' + i + '" fill="none" stroke="' + (f ? "var(--series-1)" : "var(--text-3, #777)") + '" stroke-width="' + (f ? 2.5 : 1.25) + '" stroke-opacity="' + (f ? 1 : 0.55) + '" points="' + vals[i].map((v, k) => x(k) + "," + y(v)).join(" ") + '"/>'; });
+  order.forEach(i => vals[i].forEach((v, k) => {
+    const f = i === focus, d = vals0[i][k] - vals0[i][0];
+    if (f) s += '<circle cx="' + x(k) + '" cy="' + y(v) + '" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>';
+    s += '<circle class="hit" cx="' + x(k) + '" cy="' + y(v) + '" r="8" data-tip="' + esc(names[i] + " " + years[k] + ": " + label + " " + vals0[i][k].toFixed(dec) + (k ? " (" + (d >= 0 ? "+" : "") + d.toFixed(dec) + ")" : "")) + '"/>';
+  }));
+  /* right-end labels, pushed apart so they do not overlap */
+  const lab = names.map((n, i) => ({ i, n, y: y(vals[i][years.length - 1]) })).sort((a, b) => a.y - b.y), gap = 13;
+  lab.forEach((l, k) => { if (k && l.y < lab[k - 1].y + gap) l.y = lab[k - 1].y + gap; });
+  const over = lab.length ? lab[lab.length - 1].y - (mt + ih + 4) : 0; if (over > 0) lab.forEach(l => l.y -= over);
+  lab.forEach(l => { const f = l.i === focus, d = vals0[l.i][years.length - 1] - vals0[l.i][0];
+    s += '<text x="' + (ml + iw + 8) + '" y="' + (l.y + 4) + '"' + (f ? ' style="fill:var(--text-primary);font-weight:600"' : "") + ">" + esc(l.n.length > 11 ? l.n.slice(0, 10) + "." : l.n) + " " + (d >= 0 ? "+" : "") + d.toFixed(dec) + "</text>"; });
+  el.innerHTML = s + "</svg>";
+}
+function renderFuture(ci) {
+  const F = LAST && LAST.fut; if (!F) { $("sz-future").hidden = true; return; }
+  $("sz-future").hidden = false; const names = LAST.T.map(t => t.name);
+  $("sz-fut-note").textContent = F.years[0] + "~" + F.years[F.years.length - 1] + ", 팀 조합당 " + F.M + "맵, 리그 " + F.runs.toLocaleString() + "회 / 오른쪽 숫자는 " + F.years[0] + " 대비 증감";
+  trendChart($("sz-fut-place"), names, F.years, F.place, ci, "평균 순위", true);
+  trendChart($("sz-fut-rt"), names, F.years, F.rt, ci, "평균 레이팅", false, true, 3);
+  trendChart($("sz-fut-acs"), names, F.years, F.acs, ci, "평균 ACS", false, true);
 }
 function initTips() {
   const tip = $("tip");
@@ -992,8 +1056,8 @@ async function openPlayer(id) {
     '<div class="kv"><div><span>역할</span>' + ROLE[p.role] + "</div><div><span>나이 (2026.11.19 기준)</span>" + (known ? ageOf(p) + "세" : "미상") + "</div><div><span>주 요원</span>" + esc((p.topag || []).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ") || "-") + "</div><div><span>기록에 쓴 맵 수</span>" + p.maps + "</div><div><span>최근 레이팅 추세</span>" + (p.trend > 0 ? "+" : "") + fx(p.trend, 3) + "</div>" +
     (p.radj != null ? "<div><span>레이팅 구성</span>" + fx(p.rt0, 3) + " " + (p.radj >= 0 ? "+ " : "- ") + fx(Math.abs(p.radj * RPO()), 3) + " (" + REGNAME[p.reg] + (p.tier === 2 ? " 2부" : "") + " 보정)</div>" : "") + "</div>";
   h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + '"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
-    '<div><h3 style="margin-bottom:8px">레이팅 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>레이팅</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + fx(p.rt, 3) + "</td></tr>" +
-      sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + rtAt(p, q.ovr).toFixed(3) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
+    '<div><h3 style="margin-bottom:8px">레이팅 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>레이팅</th><th>증감</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + fx(p.rt, 3) + "</td><td></td></tr>" +
+      sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + rtAt(p, q.ovr).toFixed(3) + "</td><td>" + sgn(rtAt(p, q.ovr) - p.rt, 3) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
   if (SR(p)) {
     const K = [["레이팅", "r", 2], ["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 1], ["ADR", "adr", 0], ["KPR", "kpr", 2], ["APR", "apr", 2], ["FK/FD", "fkfd", 2], ["HS%", "hs", 0]];
     h += '<h3 style="margin-top:14px">기록 (가중 평균)</h3><table class="data compact"><tr><th>구분</th>' + K.map(k => "<th>" + k[0] + "</th>").join("") + "</tr>" +
@@ -1038,12 +1102,12 @@ function careerTable(c) {
 function ratingChart(el, rows, evIdx) {
   rows = rows.filter(r => r[2] != null && evIdx[r[0]]);
   if (rows.length < 2) { el.innerHTML = rows.length ? '<div class="muted">대회 기록이 1개뿐이라 그래프를 그리지 않습니다.</div>' : ""; return; }
-  const W = Math.max(320, el.clientWidth || 640), H = 240, ml = 40, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
+  const W = Math.max(320, el.clientWidth || 640), H = 240, ml = 50, mr = 14, mt = 12, mb = 28, iw = W - ml - mr, ih = H - mt - mb;
   const t = r => Date.parse(evIdx[r[0]][1]), t0 = Math.min(...rows.map(t)), t1 = Math.max(...rows.map(t)), span = Math.max(1, t1 - t0);
-  const vs = rows.map(r => r[2]), lo = Math.floor(Math.min(0.9, ...vs) * 10 - 0.5) / 10, hi = Math.ceil(Math.max(1.1, ...vs) * 10 + 0.5) / 10;
+  const ax = niceAxis(rows.map(r => r[2]).concat(1), 7), lo = ax.lo, hi = ax.hi;
   const x = r => ml + (t(r) - t0) / span * iw, y = v => mt + ih - (v - lo) / (hi - lo) * ih;
   let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="대회별 레이팅 변화">';
-  for (let v = lo; v <= hi + 1e-9; v += (hi - lo) > 0.8 ? 0.2 : 0.1) s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v.toFixed(1) + "</text>";
+  ax.ticks.forEach(v => { s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--grid)"/><text x="' + (ml - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v.toFixed(3) + "</text>"; });
   s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(1) + '" y2="' + y(1) + '" stroke="var(--text-3, #888)" stroke-dasharray="4 4"/>';
   for (let yr = new Date(t0).getUTCFullYear(); yr <= new Date(t1).getUTCFullYear(); yr++) {
     const tt = Date.UTC(yr, 0, 1);
@@ -1054,8 +1118,8 @@ function ratingChart(el, rows, evIdx) {
     s += ev[2] === 2 ? '<rect x="' + (cx - 4) + '" y="' + (cy - 4) + '" width="8" height="8" rx="1.5" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>'
       : ev[3] ? '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" fill="var(--surface-1)" stroke="var(--series-1)" stroke-width="2.5"/>'
       : '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>';
-    s += '<circle class="hit" cx="' + cx + '" cy="' + cy + '" r="11" data-tip="' + esc(ev[0] + " (" + ev[1] + ")" + (r[11] ? ", " + r[11] : "") + ": 레이팅 " + fx(r[2], 2) + ", " + r[1] + "맵") + '"/>'; });
-  el.innerHTML = s + '</svg><div class="legend"><span><i style="background:var(--series-1);border-radius:50%"></i>VCT 리그</span><span><i style="background:transparent;border:2px solid var(--series-1);border-radius:50%"></i>국제전</span><span><i style="background:var(--series-1);border-radius:2px"></i>Challengers</span><span class="muted">점선 1.00 = vlr.gg 평균</span></div>';
+    s += '<circle class="hit" cx="' + cx + '" cy="' + cy + '" r="11" data-tip="' + esc(ev[0] + " (" + ev[1] + ")" + (r[11] ? ", " + r[11] : "") + ": 레이팅 " + fx(r[2], 3) + ", " + r[1] + "맵") + '"/>'; });
+  el.innerHTML = s + '</svg><div class="legend"><span><i style="background:var(--series-1);border-radius:50%"></i>VCT 리그</span><span><i style="background:transparent;border:2px solid var(--series-1);border-radius:50%"></i>국제전</span><span><i style="background:var(--series-1);border-radius:2px"></i>Challengers</span><span class="muted">점선 1.000 = vlr.gg 평균</span></div>';
 }
 function closeModal() { $("modal").hidden = true; }
 
