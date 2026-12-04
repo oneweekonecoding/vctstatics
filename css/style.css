@@ -168,3 +168,12 @@ td .empty { color: var(--text-secondary); font-style: italic; }
 .comp select{max-width:220px}
 .comp td.dim{color:var(--text-3,#888)}
 .warn{color:var(--warning,#d9a400)}
+.tacbox { margin-top: 12px; border-top: 1px solid var(--grid); padding-top: 12px; }
+.tac-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.tac-team h4 { margin: 0 0 6px; }
+.tac-team select { max-width: 190px; }
+.tac-team input[type=number] { width: 58px; }
+label.sm { font-size: 13px; }
+@media (max-width: 860px) { .tac-grid { grid-template-columns: 1fr; } }
+.sitetab { margin-top: 8px; width: auto; }
+.tacbox + .row { margin-top: 12px; }

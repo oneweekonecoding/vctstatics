@@ -3,7 +3,7 @@
    with their real weighted stats (mean, SD, correlation). Writes data/calibration.json when an output path is given. */
 const fs=require("fs");const {createSim}=require(require("path").join(__dirname,"..","engine","sim_core.js"));
 const D=f=>JSON.parse(fs.readFileSync(require("path").join(__dirname,"..","data",f)));
-const data={players:D("players.json"),teams:D("teams.json"),t2teams:D("t2teams.json"),agents:D("agents.json"),maps:D("maps.json"),birthdates:D("birthdates.json")};
+const data={players:D("players.json"),teams:D("teams.json"),t2teams:D("t2teams.json"),agents:D("agents.json"),maps:D("maps.json"),birthdates:D("birthdates.json"),mapProfile:D("map_profile.json"),agentSkills:D("agent_skills.json")};
 const keys=data.teams.map(t=>t.key);const P=new Map(data.players.map(p=>[p.id,p]));
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
 const corr=(x,y)=>{const mx=mean(x),my=mean(y);let a=0,b=0,c=0;x.forEach((v,i)=>{a+=(v-mx)*(y[i]-my);b+=(v-mx)**2;c+=(y[i]-my)**2});return a/Math.sqrt(b*c)};

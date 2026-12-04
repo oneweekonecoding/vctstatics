@@ -6,7 +6,9 @@ VCT 선수들의 2023~2026 실제 기록(vlr.gg, Liquipedia 공개 기록)으로
 - **로스터 편집**: VCT 2027 Kickoff 4개 리그 48개 자리(TBD 자리는 팀 이름 입력 가능), VCT 2026 실제 로스터 48팀, 2부 팀 중 어느 팀이든 검색해 선수를 빼고 넣을 수 있습니다. 2026과 2027은 서로 다른 시즌이라 같은 선수가 양쪽에 있을 수 있고, 같은 시즌 안에서는 다른 팀 선수를 넣으면 원래 팀에서 빠집니다. 빈 자리는 평균 기록의 대체 선수로 채웁니다. 수정 내용은 브라우저에 저장되고 링크로 공유할 수 있습니다.
 - **요원 조합**: 팀마다 모든 맵 공통 또는 맵별로 선수의 요원을 정합니다. 시즌 측정, 맞대결, 스크림에 그대로 쓰입니다.
 - **시즌 측정**: 리그의 모든 팀 조합을 라운드 엔진으로 돌려 맵 승률을 재고, 그 승률로 리그를 20,000번 진행해 순위, 플레이오프, 우승 확률을 냅니다. 선수별 K/D/A, ACS, ADR, KAST, HS%, FK/FD, KPR, APR과 vlr.gg 기준 레이팅이 함께 나옵니다. 2027~2029 시즌은 나이 곡선을 적용합니다.
-- **맞대결 / 스크림**: 두 팀 Bo1/3/5 1,000회 측정, 세트 스코어 분포, 경기 1회 예시(라운드별 결과). 스크림은 맵마다 20/100/300판을 공수 번갈아 돌려 맵별 승률, 공격/수비 라운드 승률, 선수 기록을 냅니다.
+- **맞대결 / 스크림**: 두 팀 Bo1/3/5 1,000회 측정, 세트 스코어 분포, 경기 1회 예시(라운드별 결과). 스크림은 맵마다 20/100/300판을 공수 번갈아 돌려 맵별 승률, 공격/수비 라운드 승률, 사이트별 공격 결과, 선수 기록을 냅니다.
+- **시뮬레이션 옵션**: 자동 / 요원 조합 지정 / 사이트 공격·수비 지정 / 둘 다. 팀마다, 모든 맵 공통 또는 맵별로 요원 조합, 공격 사이트 비율(A/B/C), 수비 배치(고르게 또는 한 지점 집중)를 정합니다.
+- **맵 특징과 요원 스킬**: 공식 맵 소개와 공식 한국어 요원 페이지의 스킬 설명(태그로 분류), vlr.gg 대회 요원 통계(2025년 이후 VCT)의 맵별 요원 선택률과 공격 라운드 승률. 엔진은 라운드마다 공격 지점의 수비 인원, 회전 시간, 양 팀 조합의 유틸(진입, 지점 유지, 설치 후, 리테이크)을 교전에 반영합니다.
 - **선수 DB**: 2,344명 검색, 정렬. 선수 상세에 vlr.gg 팀 경력, 대회별 기록과 대회별 레이팅 그래프.
 
 ## GitHub Pages 배포
@@ -33,6 +35,11 @@ python3 -m http.server 8000   # http://localhost:8000
 | `tools/fit_rating.py` | vlr.gg 레이팅을 기록(KPR, 데스, ADR, KAST, APR, FK/FD)으로 맞춘 식 -> `data/rating_formula.json` |
 | `tools/scrape_careers.py`, `tools/search_players.py`, `tools/build_careers.py` | vlr.gg 선수 페이지의 팀 경력, 대회별 기록 -> `data/careers.json`, `data/events.json` |
 | `tools/build_mapmeta.py` | 맵별 공수 균형, 팀 맵 강약 -> `data/mapmeta.json` |
+| `tools/scrape_agent_skills.py` | 공식 한국어 요원 페이지(playvalorant.com/ko-kr/agents)의 스킬 이름과 설명 → `tools/raw/agent_skills_raw.json` |
+| `tools/build_agent_skills.py` | 스킬 설명에 낱말 규칙으로 유틸 태그(연막, 섬광, 정찰, 설치형 감시 등)를 붙임 → `data/agent_skills.json` |
+| `tools/map_sites.json` | 맵별 설치 지점, 특수 요소, 지점 진입로 수와 회전 시간(추정값) |
+| `tools/build_map_profile.py` | vlr.gg 대회 요원 통계(2025년 이후 VCT)의 맵별 요원 선택률, 공격 라운드 승률, 팀당 평균 유틸 → `data/map_profile.json` |
+| `tools/tactics_check.js` | 사이트 집중, 회전, 조합 유틸이 라운드 승률을 얼마나 바꾸는지, 기본 운영에서 맵별 공수 균형이 유지되는지 측정 → `data/tactics_check.json` |
 | `tools/fetch_liquipedia.py` | Liquipedia 선수 페이지(생년월일, 팀 경력) 받기. Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행하고 `tools/raw/liquipedia_raw.json`을 커밋 |
 | `tools/merge_liquipedia.py` | Liquipedia 데이터를 vlr.gg 경력과 대조(겹치는 팀으로 동일인 확인)해 생년월일과 경력 날짜 병합, 불일치 목록은 `tools/liquipedia_review.txt` |
 | `tools/career_util.py` | vlr.gg / Liquipedia 경력 항목 정규화와 병합 |

@@ -3,7 +3,7 @@
 const fs=require("fs"),path=require("path");const {createSim}=require(path.join(__dirname,"..","engine","sim_core.js"));
 const D=f=>JSON.parse(fs.readFileSync(path.join(__dirname,"..","data",f)));
 const CFG=JSON.parse(fs.readFileSync(path.join(__dirname,"engine_cfg.json")));
-const data={players:D("players.json"),teams:D("teams.json"),t2teams:[],agents:D("agents.json"),maps:D("maps.json"),birthdates:D("birthdates.json")};
+const data={players:D("players.json"),teams:D("teams.json"),t2teams:[],agents:D("agents.json"),maps:D("maps.json"),birthdates:D("birthdates.json"),mapProfile:D("map_profile.json"),agentSkills:D("agent_skills.json")};
 const R=data.teams.map(t=>t.roster);const N=1500;
 function defRate(db){const sim=createSim(data,Object.assign({seed:3,defBonus:db},CFG));let w=0,n=0;
  for(let i=0;i<N;i++){const r=sim.simulateMap(sim.team(R[i%R.length]),sim.team(R[(i*7+3)%R.length]),{map:"Bind"});r.rounds.forEach(x=>{n++;if(x.winner!==x.atk)w++;});}return w/n;}

@@ -1,0 +1,16 @@
+{
+ "_note": "Site layout per map. sites and mechanics follow the official map descriptions (playvalorant.com/ko-kr/maps; Corrode's two sites also on the VALORANT wiki) plus general map knowledge; entr (attacker approaches into the site) and rot (seconds for the other defenders to reach the site) are editorial estimates for the simulation, not measured. Summit's layout was not available in either source: two sites are assumed.",
+ "Bind":     {"sites": {"A": {"entr": 2, "rot": 14}, "B": {"entr": 2, "rot": 14}}, "mech": ["단방향 텔레포터 2개", "미드 없음"]},
+ "Haven":    {"sites": {"A": {"entr": 2, "rot": 13}, "B": {"entr": 1, "rot": 8}, "C": {"entr": 2, "rot": 13}}, "mech": ["스파이크 설치 지점 3곳"]},
+ "Lotus":    {"sites": {"A": {"entr": 2, "rot": 11}, "B": {"entr": 2, "rot": 8}, "C": {"entr": 2, "rot": 11}}, "mech": ["스파이크 설치 지점 3곳", "회전문", "부서지는 벽"]},
+ "Sunset":   {"sites": {"A": {"entr": 2, "rot": 10}, "B": {"entr": 2, "rot": 10}}, "mech": ["공격로 3개"]},
+ "Abyss":    {"sites": {"A": {"entr": 2, "rot": 11}, "B": {"entr": 2, "rot": 11}}, "mech": ["바깥 벽 없음 (낙사)"]},
+ "Corrode":  {"sites": {"A": {"entr": 2, "rot": 10}, "B": {"entr": 2, "rot": 10}}, "mech": ["공격로 3개", "특수 장치 없음"]},
+ "Summit":   {"sites": {"A": {"entr": 2, "rot": 10}, "B": {"entr": 2, "rot": 10}}, "mech": ["라운드 중 내려오는 거대한 벽"], "unverified": true},
+ "Ascent":   {"sites": {"A": {"entr": 2, "rot": 9}, "B": {"entr": 2, "rot": 9}}, "mech": ["닫히는 지점 문"]},
+ "Split":    {"sites": {"A": {"entr": 2, "rot": 9}, "B": {"entr": 2, "rot": 9}}, "mech": ["줄사다리", "지점 탑"]},
+ "Icebox":   {"sites": {"A": {"entr": 2, "rot": 11}, "B": {"entr": 2, "rot": 11}}, "mech": ["집라인"]},
+ "Breeze":   {"sites": {"A": {"entr": 2, "rot": 13}, "B": {"entr": 2, "rot": 13}}, "mech": ["넓은 공간, 원거리 교전", "닫히는 문"]},
+ "Fracture": {"sites": {"A": {"entr": 3, "rot": 12}, "B": {"entr": 3, "rot": 12}}, "mech": ["공격팀이 양쪽에서 진입", "집라인"]},
+ "Pearl":    {"sites": {"A": {"entr": 2, "rot": 12}, "B": {"entr": 2, "rot": 12}}, "mech": ["특수 장치 없음", "좁은 미드와 긴 양쪽 구역"]}
+}

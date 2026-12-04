@@ -25,7 +25,11 @@ function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charC
 
 function createSim(data, cfg) {
   cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
-    dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13, mapScale: 77 }, cfg || {});
+    dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13, mapScale: 77,
+    tactics: true, kSite: 0, kRot: 0, kUtil: 0 }, cfg || {});
+  /* tactics: site and agent-utility model (needs data.mapProfile); kSite: duel modifier per defender missing from the attacked
+     site against an even spread; kRot: per second of rotation above the map mean; kUtil: per utility point.
+     tools/tactics_check.js measures what they do to round win rates; values in tools/engine_cfg.json */
   /* measure: true switches four rules to read players' real records directly (first duel from real FK/FD, HS% from real HS%,
      assists from real APR, and saves when a side is down 2+). Set by the web app; off keeps the original game behaviour. */
   /* measurement mode: dayForm false (no game "off day" upsets), streakBonus 0 (no momentum), useCoach false (no coach bonus) */
@@ -39,6 +43,38 @@ function createSim(data, cfg) {
   (data.teams || []).forEach(t => TEAMS.set(t.key, { key: t.key, name: t.name, region: t.region, tier: 1, roster: t.roster.slice(0, 5) }));
   (data.t2teams || []).forEach(t => { const k = "t2:" + t.n; TEAMS.set(k, { key: k, name: t.n, region: t.r, league: t.lg, tier: 2, roster: t.ros.slice(0, 5) }); });
   const AG = data.agents || [];
+  /* ---------- sites and agent utility ----------
+     data.mapProfile (tools/build_map_profile.py): sites of each map, attacker approaches (entr), defender rotation seconds
+     (rot) and the utility pro teams bring to the map. data.agentSkills (tools/build_agent_skills.py): utility tags of each
+     agent from the official ability descriptions. Each round the attackers pick a site and the defenders a setup; the
+     round's duels get a modifier from (1) how many defenders stand on the site against an even spread, (2) how long the
+     others take to rotate there, (3) the attackers' execute utility against the defenders' hold utility before the plant
+     and post-plant against retake utility after it. Utility is scored against the map's pro average, and the site terms
+     average to zero with even site picks and the default setup, so default play keeps the measured side balance. */
+  const MP = (data.mapProfile && data.mapProfile.maps) || {};
+  const UT = AG.map(a => (data.agentSkills && data.agentSkills[a.en] && data.agentSkills[a.en].util) || {});
+  const W = {
+    exec: { smoke: 1.0, flash: 0.8, nearsight: 0.5, recon: 0.7, cc: 0.5, damage: 0.3, mobility: 0.3 },
+    hold: { trap: 1.0, damage: 0.6, cc: 0.6, recon: 0.5, wall: 0.5, smoke: 0.3, flash: 0.3, nearsight: 0.2 },
+    pp: { damage: 1.0, cc: 0.6, trap: 0.6, smoke: 0.5, wall: 0.4, nearsight: 0.3 },
+    retake: { flash: 0.8, recon: 0.8, smoke: 0.6, cc: 0.5, heal: 0.4, nearsight: 0.4, mobility: 0.3 }
+  };
+  function utilOf(T, idx) { const u = {}; idx.forEach(i => { const v = UT[T.pl[i].ag] || {}; for (const k in v) u[k] = (u[k] || 0) + v[k]; }); return u; }
+  function uScore(u, w, cap, oppCounter) {
+    let s = 0;
+    for (const k in w) { let v = u[k] || 0; if (k === "smoke" && cap) v = Math.min(v, cap); if (k === "trap") v *= 1 - 0.25 * Math.min(2, oppCounter || 0); s += w[k] * v; }
+    return s;
+  }
+  function siteNames(map) { return MP[map] ? Object.keys(MP[map].sites) : null; }
+  function tacOf(T, map) { return (T.tac && (T.tac[map] || T.tac["*"])) || null; }
+  function chooseSite(T, map, names) {
+    const t = tacOf(T, map), w = names.map(n => t && t.atk ? Math.max(0, +(t.atk[n] || 0)) : 1), sum = w.reduce((a, b) => a + b, 0);
+    if (!sum) return pick(names);
+    let r = R() * sum; for (let i = 0; i < names.length; i++) { r -= w[i]; if (r <= 0) return names[i]; } return names[names.length - 1];
+  }
+  function defSetup(T, map, names) { const t = tacOf(T, map), d = t && t.def; return d && names.includes(d) ? d : ""; }
+  /* defenders on the attacked site: even spread by default; a stack puts 3.5 (2 sites) or 3 (3 sites) on one site */
+  function presence(setup, site, n) { if (!setup) return 5 / n; const st = n === 2 ? 3.5 : 3; return setup === site ? st : (5 - st) / (n - 1); }
   const UPSET = (data.tactics && data.tactics.UPSET) || { basic: { S: 5.6, sd: 2.4, p: 0.24 } };
   const COACH = new Map(((data.coaches && data.coaches.t1) || []).map(c => [c.team, c]).concat(((data.coaches && data.coaches.t2) || []).map(c => ["t2:" + c.t2n, c])));
 
@@ -80,7 +116,7 @@ function createSim(data, cfg) {
     Object.entries(opts.compMap || {}).forEach(([m, c]) => { compMap[m] = pickComp(pl, Object.assign({}, opts.comp || {}, c)); });
     pl.forEach(p => setAgent(p, base[p.id]));
     const co = opts.coach || (key && COACH.get(key)) || null;
-    return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, compBase: base, compMap, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
+    return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, compBase: base, compMap, tac: opts.tac || null, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
   }
 
   function setAgent(p, ag) { p.ag = ag; p.agRole = AG[ag] ? AG[ag].role : p.role; p.agMod = ((p.prof[ag] || 50) - 60) / 12; }
@@ -120,12 +156,30 @@ function createSim(data, cfg) {
       const bm = t => buy[t] === "eco" ? -10 : buy[t] === "half" ? -3.5 : 0;
       const mod = [0, 1].map(t => bm(t) + form[t] + mapMod[t] + Math.min(1, streak[t] * cfg.streakBonus) + (t === def ? defB : 0) + (opts.mod ? opts.mod[t] || 0 : 0));
       const alive = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], rk = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], ra = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], kastF = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+      /* site and utility modifiers for this round (added to the attackers' duels; pre-plant, then post-plant) */
+      const names = cfg.tactics ? siteNames(opts.map) : null;
+      let site = null, setup = "", preM = 0, ppM = 0;
+      if (names) {
+        const M = MP[opts.map], nS = names.length, sd = M.sites;
+        site = chooseSite(T[atk], opts.map, names); setup = defSetup(T[def], opts.map, names);
+        const meanRot = names.reduce((a, n) => a + sd[n].rot, 0) / nS, cap = sd[site].entr + 1;
+        const ua = utilOf(T[atk], [0, 1, 2, 3, 4]), ud = utilOf(T[def], [0, 1, 2, 3, 4]), avg = M.util || {};
+        const ex = uScore(ua, W.exec, cap) - uScore(avg, W.exec, cap), ho = uScore(ud, W.hold, 0, ua.counter) - uScore(avg, W.hold, 0, avg.counter);
+        preM = cfg.kSite * (5 / nS - presence(setup, site, nS)) + cfg.kRot * (sd[site].rot - meanRot) * (setup && setup !== site ? 1.5 : 1) + cfg.kUtil * (ex - ho);
+      }
       const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
       const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
       /* who takes the next fight: entry-heavy first contact, then players who take more duels in real life (KPR) */
       const pickW = (tm, isFirst) => { const a = alive[tm]; const w = a.map(i => { const p = T[tm].pl[i]; return isFirst ? (p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20) : 30 + p.A.aim * 0.3 + p.s.kpr * 60; }); let s = w.reduce((x, y) => x + y, 0), r = R() * s; for (let j = 0; j < a.length; j++) { r -= w[j]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
       while (winner < 0) {
-        if (!plant && t >= plantAt && alive[atk].length >= Math.max(1, alive[def].length - 1)) plant = { t };
+        if (!plant && t >= plantAt && alive[atk].length >= Math.max(1, alive[def].length - 1)) {
+          plant = { t };
+          if (names) {
+            const M = MP[opts.map], avg = M.util || {}, fa = alive[atk].length / 5, fd = alive[def].length / 5;
+            const ua = utilOf(T[atk], alive[atk]), ud = utilOf(T[def], alive[def]);
+            ppM = cfg.kUtil * ((uScore(ua, W.pp, 0, ud.counter) - fa * uScore(avg, W.pp, 0, avg.counter)) - (uScore(ud, W.retake) - fd * uScore(avg, W.retake)));
+          }
+        }
         if (!plant && t > 100) { winner = def; how = "time"; break; }
         if (cfg.measure) {
           const na = alive[atk].length, nd = alive[def].length;
@@ -143,7 +197,7 @@ function createSim(data, cfg) {
         const entry = first ? (pa.A.entry - 50) * 0.05 + (pa.agRole === "duelist" ? 1.5 : 0) : 0;
         const x = cfg.measure && first
           ? Math.log(Math.max(0.3, pa.s.fkfd) / Math.max(0.3, pd.s.fkfd)) + (mod[atk] - mod[def] + (R() - 0.5) * 6) / cfg.duelScale   /* first duel: real FK/FD odds */
-          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
+          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + (plant ? ppM : preM) + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
         const aWin = R() < 1 / (1 + Math.exp(-x)), kt = aWin ? atk : def, vt = 1 - kt, ki = aWin ? ia : id, vi = aWin ? id : ia;
         const enemiesAlive = alive[vt].length;
         alive[vt] = alive[vt].filter(i => i !== vi);
@@ -171,7 +225,7 @@ function createSim(data, cfg) {
       cash[winner] += 3000 + alive[winner].length * 0; lossN[winner] = 0; lossN[1 - winner] = Math.min(3, lossN[1 - winner] + 1);
       cash[1 - winner] += 1900 + 500 * (lossN[1 - winner] - 1);
       [0, 1].forEach(tm => { cash[tm] = Math.min(9000, cash[tm] + rk[tm].reduce((x, y) => x + y, 0) * 200); });
-      rounds.push({ rn, atk, winner, how, buy });
+      rounds.push({ rn, atk, winner, how, buy, site, setup, plant: !!plant });
       rn++;
       const [a, b] = score;
       if ((a >= 13 || b >= 13) && Math.abs(a - b) >= 2) break;

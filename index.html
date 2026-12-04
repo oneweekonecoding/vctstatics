@@ -146,7 +146,7 @@
 <!-- ===================== 3. 맞대결 ===================== -->
 <section id="tab-match" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>맞대결 / 스크림</h2><span class="muted">편집한 로스터와 팀별 요원 조합 기준</span></div>
+    <div class="card-h"><h2>맞대결 / 스크림</h2><span class="muted">편집한 로스터 기준. 아래 옵션으로 요원 조합, 사이트 공격과 수비 배치를 정합니다</span></div>
     <div class="row wrap gap settings">
       <label class="grow">팀 A <select id="m-a"></select></label>
       <label class="grow">팀 B <select id="m-b"></select></label>
@@ -158,6 +158,22 @@
       </label>
     </div>
     <div class="row wrap gap settings" id="m-maps"></div>
+    <div class="tacbox">
+      <div class="row wrap gap settings">
+        <label>시뮬레이션 옵션
+          <select id="m-tac">
+            <option value="auto">자동 (자동 조합, 사이트 고르게)</option>
+            <option value="comp">요원 조합 지정</option>
+            <option value="site">사이트 공격/수비 지정</option>
+            <option value="both" selected>요원 조합 + 사이트 모두 지정</option>
+          </select>
+        </label>
+        <label>설정할 맵 <select id="m-tmap"></select></label>
+        <span class="muted" id="m-tac-note"></span>
+      </div>
+      <div id="m-mapinfo" class="muted"></div>
+      <div class="tac-grid" id="m-tac-body"></div>
+    </div>
     <div class="row gap">
       <button id="m-many" class="primary">1,000회 측정</button>
       <button id="m-one">경기 1회 예시 보기</button>
@@ -167,7 +183,7 @@
       <label>스크림 맵 <select id="m-smap"></select></label>
       <label>맵마다 <select id="m-sn"><option value="20">20판</option><option value="100" selected>100판</option><option value="300">300판</option></select></label>
       <button id="m-scrim" class="primary">스크림 돌리기</button>
-      <span class="muted">맵마다 공수를 번갈아 시작하고, 각 팀이 그 맵에 정한 요원 조합으로 붙습니다.</span>
+      <span class="muted">맵마다 공수를 번갈아 시작하고, 위 시뮬레이션 옵션에 따라 각 팀이 그 맵에 정한 요원 조합과 사이트 계획으로 붙습니다.</span>
     </div>
   </div>
   <div id="m-out"></div>
@@ -225,37 +241,47 @@
       <li><b>선수의 맵 강약.</b> 선수마다 맵별 레이팅과 전체 레이팅의 차이를 2025년과 2026년으로 나눠 비교했습니다(둘 다 150라운드 이상, <span id="mm-pn"></span>쌍). 상관이 <span id="mm-pr"></span>여서 해마다 유지되는 특성으로 볼 수 없어, 선수 단위 맵 보정은 0으로 두었습니다.</li>
     </ul>
     <div class="scroll"><table class="data compact" id="map-table"></table></div>
-    <h3>5. 라운드 엔진</h3>
+    <h3>5. 맵 특징, 요원 스킬, 사이트 전술</h3>
+    <ul>
+      <li><b>맵 특징.</b> 설치 지점과 특수 요소는 공식 맵 소개(playvalorant.com/ko-kr/maps, 맵 이름에 마우스를 올리면 원문)를 기준으로 정리했습니다. 맵마다 공격 라운드 승률과 요원 선택률은 vlr.gg 대회 요원 통계(2025년 이후 VCT <span id="mp-n"></span>개 대회)에서 구했습니다. Summit은 두 출처 모두 구조 정보가 없어 설치 지점 2곳으로 가정했습니다.</li>
+      <li><b>요원 스킬.</b> 공식 한국어 요원 페이지(playvalorant.com/ko-kr/agents)의 스킬 설명에서 낱말 규칙으로 태그를 붙였습니다(예: "시야를 차단" 연막, "실명" 섬광, "위치를 드러" 정찰, "함정" 설치형 감시). 기본 스킬은 1, 궁극기는 0.35로 셉니다. 스킬 이름에 마우스를 올리면 원문이 보입니다.</li>
+      <li><b>라운드마다.</b> 공격 팀이 사이트를 고르고(설정한 비율, 없으면 고르게) 수비 팀이 배치를 정합니다. 교전에 세 가지가 더해집니다: (1) 공격 지점의 수비 인원이 고른 배치보다 적거나 많은 만큼, (2) 나머지 수비가 그 지점으로 오는 데 걸리는 시간, (3) 설치 전에는 공격 팀의 진입 유틸(연막, 섬광, 정찰, 제압)과 수비 팀의 지점 유지 유틸(설치형 감시, 피해, 제압, 벽), 설치 후에는 공격 팀의 설치 후 유틸(피해, 제압)과 수비 팀의 리테이크 유틸(섬광, 정찰, 연막). 유틸은 그 맵 프로 팀 평균 조합과의 차이로 계산하고, 연막은 지점 진입로 수 + 1개까지만 셉니다. 죽은 선수의 유틸은 빠집니다.</li>
+      <li><b>추정값.</b> 지점별 진입로 수와 회전 시간은 측정값이 아니라 추정값입니다(tools/map_sites.json). 세 항목의 크기(지점 인원 1명당, 회전 1초당, 유틸 1점당)도 실제 사이트별 기록이 없어 아래 표 수준이 되도록 정했습니다. 고른 사이트 선택과 기본 배치에서는 지점 항목의 평균이 0이 되고, 유틸 항목 때문에 맵별 수비 라운드 승률이 움직인 만큼(<span id="tc-shift"></span>)은 엔진 수비 보정에서 되돌려, 맵별 공수 균형은 실제 기록에 맞춰져 있습니다.</li>
+    </ul>
+    <div class="scroll"><table class="data compact" id="mp-table"></table></div>
+    <div class="scroll"><table class="data compact" id="sk-table"></table></div>
+    <div class="scroll"><table class="data compact" id="tc-table"></table></div>
+    <h3>6. 라운드 엔진</h3>
     <ul>
       <li>맵마다 라운드를 하나씩 진행합니다. 경제(피스톨, 에코, 하프, 풀바이), 1대1 교전, 트레이드, 스파이크 설치와 해체, 열세일 때의 세이브를 처리합니다.</li>
       <li>교전 승률은 두 선수 실력 차이의 로지스틱 함수입니다. 실력은 선수의 레이팅(vlr.gg 기준, 보정 후)을 중심으로, 기록에서 계산한 조준, 화력, 진입, 유틸, 꾸준함을 더한 값입니다.</li>
       <li>라운드 첫 교전은 두 선수의 실제 FK/FD 비율로, 헤드샷은 실제 HS%로, 어시스트는 실제 APR로 정합니다.</li>
       <li>컨디션 난조나 연승 보너스 같은 게임 규칙, 감독 보정, 팀 명성 보정, 국제전 출전 가산점은 쓰지 않습니다. 결과의 차이는 선수 기록과 라운드 안의 우연에서만 나옵니다.</li>
     </ul>
-    <h3>6. 엔진 검증</h3>
+    <h3>7. 엔진 검증</h3>
     <p>2026 1부 48팀이 같은 권역 팀과 12맵씩 붙는 측정을 돌려(실제 기록도 같은 권역 안에서 낸 것), 선수별 측정값과 실제 기록(팀 성적 보정과 축소 추정 후)을 비교한 결과입니다. 교전 스케일은 측정값의 선수 간 편차가 실제 편차와 같아지는 값(105)으로 정했습니다.</p>
     <div class="scroll"><table class="data compact" id="cal-table"></table></div>
     <p class="muted">다시 돌리려면 저장소에서 <code>sh tools/build_all.sh</code> (선수 레이팅, 맵, 권역, 엔진 검증을 순서대로 다시 만듭니다)</p>
-    <h3>7. 시즌 측정</h3>
+    <h3>8. 시즌 측정</h3>
     <ul>
       <li>리그의 모든 팀 조합마다 라운드 엔진으로 지정한 맵 수(맵 풀 7개를 돌아가며)를 돌려 맵 승률을 잽니다. 개인 기록도 이 경기들에서 모읍니다.</li>
       <li>그 맵 승률로 리그 전체를 20,000번 진행해 순위, 플레이오프 진출, 우승 확률을 셉니다. 동률은 맵 득실, 그다음 무작위로 가립니다.</li>
       <li>맵 승률 옆의 95% 범위는 측정 맵 수에서 오는 표본 오차입니다. 맵 수를 늘리면 좁아집니다.</li>
     </ul>
-    <h3>8. 몇 년 뒤 시즌</h3>
+    <h3>9. 몇 년 뒤 시즌</h3>
     <ul>
       <li>생년월일이 확인된 선수는 나이별 성장 한도(21세 이하 연 +4 ~ 28세 이상 0)와 노화 하락(25세부터 연 0.15, 29세 이상 1.3~2.0)을 적용합니다. 성장 한도는 최근 시즌 레이팅 추세로 정한 상한까지입니다.</li>
       <li>생년월일이 없는 선수(주로 2부)는 레이팅을 그대로 둡니다.</li>
       <li>이적, 은퇴, 메타 변화는 반영하지 않습니다. 같은 해의 다른 팀에도 같은 규칙을 적용합니다.</li>
     </ul>
-    <h3>9. 한계</h3>
+    <h3>10. 한계</h3>
     <ul>
       <li>선수 기록은 과거 소속 팀에서 낸 기록이 섞여 있어, 팀 전력과 개인 기록이 완전히 분리되지 않습니다.</li>
       <li>팀의 맵 강약은 측정된 신뢰도가 낮아 효과가 작습니다(라운드 승률 기준 1%p 안팎). 맵 픽밴은 하지 않고 맵 풀을 돌아가며 씁니다.</li>
       <li>Liquipedia는 클라우드 서버 접속을 막습니다. 생년월일과 정확한 경력 날짜는 개인 PC에서 <code>tools/fetch_liquipedia.py</code>를 실행해 받은 데이터가 저장소에 올라온 만큼만 반영됩니다.</li>
       <li>vlr.gg 레이팅 공식은 공개되어 있지 않습니다. 측정 경기의 레이팅은 2025~2026 대회 기록 <span id="rf-n"></span>건에 맞춘 식(KPR, 라운드당 데스, ADR, KAST, APR, FK/FD, 설명력 R2 <span id="rf-r2"></span>, 오차 <span id="rf-e"></span>)으로 계산합니다.</li>
       <li>빈 자리는 평균 기록의 대체 선수(1부 하위권 수준)로 채웁니다.</li>
-      <li>요원 숙련도가 교전 실력에 주는 영향(숙련도 60 기준, 12당 실력 1)은 엔진 규칙이며 실제 기록으로 맞춘 값이 아닙니다. 예: Paper Rex가 Lotus에서 Gen.G를 상대로 모두 주 역할이 아닌 요원을 쓰면 맵 승률이 71.0%에서 63.6%로 내려갑니다. 조합 구성(전략가 유무 등) 자체의 효과는 넣지 않았습니다.</li>
+      <li>요원 숙련도가 교전 실력에 주는 영향(숙련도 60 기준, 12당 실력 1)은 엔진 규칙이며 실제 기록으로 맞춘 값이 아닙니다. 예: Paper Rex가 Lotus에서 Gen.G를 상대로 모두 주 역할이 아닌 요원을 쓰면 맵 승률이 71.0%에서 63.6%로 내려갑니다. 조합 구성의 효과는 5번의 유틸 항목으로 들어가며, 그 크기 역시 실제 사이트별 기록으로 맞춘 값이 아닙니다.</li>
       <li>권역 보정은 같은 권역 선수 모두에게 같은 값이라, 한 리그 안의 순위에는 영향이 없고 다른 권역 선수를 데려오거나 권역끼리 비교할 때 차이를 만듭니다. 중국은 국제전 표본이 적어 오차 범위가 가장 큽니다.</li>
     </ul>
     <p class="muted">팬이 만든 비공식 도구입니다. VALORANT와 VCT는 Riot Games의 상표입니다.</p>
