@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204080822">
+<link rel="stylesheet" href="css/style.css?v=20261204082838">
 </head>
 <body>
 <header class="top">
@@ -178,7 +178,7 @@
     <div class="row gap">
       <button id="m-many" class="primary">1,000회 측정</button>
       <button id="m-one">경기 1회 예시 보기</button>
-      <button id="m-reset" class="reset" title="두 팀의 요원 조합, 공격/수비 설정(모든 맵), 세트 맵 선택, 결과를 처음 상태로 되돌립니다">설정 초기화</button>
+      <button id="m-reset" class="reset" title="두 팀의 로스터, 요원 조합, 공격/수비 설정(모든 맵)과 세트 맵 선택, 결과를 처음 상태로 되돌립니다">설정 초기화</button>
       <span id="m-msg" class="muted"></span>
     </div>
     <div class="row wrap gap settings" style="margin-top:14px;border-top:1px solid var(--grid);padding-top:12px">
@@ -191,7 +191,12 @@
       <label>조합 추천 대상 <select id="m-rteam"><option value="0">팀 A</option><option value="1">팀 B</option></select></label>
       <label>붙어 볼 상대 <select id="m-ropp"></select></label>
       <label>정석 반영 <select id="m-rmeta"><option value="0">끔 (스크림 결과만)</option><option value="1" selected>보통 (완전 일치 +0.5%p)</option><option value="2">강하게 (완전 일치 +1.5%p)</option></select></label>
-      <label>포지션 구성 <select id="m-rshape"><option value="any">포지션마다 1~2명 (자동)</option><option value="duelist">2타격 / 1감시 / 1연막 / 1척후</option><option value="sentinel">1타격 / 2감시 / 1연막 / 1척후</option><option value="controller">1타격 / 1감시 / 2연막 / 1척후</option><option value="initiator">1타격 / 1감시 / 1연막 / 2척후</option></select></label>
+      <div class="shapebox"><span class="lbl">포지션 구성 (여러 개 선택, 모두 켜면 자동)</span><div id="m-rshape" class="chips">
+        <label class="chip"><input type="checkbox" value="duelist" checked> 2타격 / 1감시 / 1연막 / 1척후</label>
+        <label class="chip"><input type="checkbox" value="sentinel" checked> 1타격 / 2감시 / 1연막 / 1척후</label>
+        <label class="chip"><input type="checkbox" value="controller" checked> 1타격 / 1감시 / 2연막 / 1척후</label>
+        <label class="chip"><input type="checkbox" value="initiator" checked> 1타격 / 1감시 / 1연막 / 2척후</label>
+      </div></div>
       <label>새 조합의 낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
       <label>탐색량 <select id="m-rq"><option value="0">빠르게 (검증 600판)</option><option value="1" selected>보통 (검증 1,200판)</option><option value="2">정밀 (검증 2,500판)</option></select></label>
       <button id="m-rec" class="primary">맵별 조합 추천</button>
@@ -317,8 +322,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204080822";</script>
-<script src="engine/sim_core.js?v=20261204080822"></script>
-<script src="js/app.js?v=20261204080822"></script>
+<script>window.VCT_VER = "20261204082838";</script>
+<script src="engine/sim_core.js?v=20261204082838"></script>
+<script src="js/app.js?v=20261204082838"></script>
 </body>
 </html>

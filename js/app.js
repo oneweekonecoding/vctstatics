@@ -80,7 +80,7 @@ const seasonOf = key => String(key).startsWith("26:") ? "2026" : "2027";
 const curSeason = () => curKey ? seasonOf(curKey) : "2027";
 function rebuildHolder() { HOLDER = new Map([["2026", new Map()], ["2027", new Map()]]); ALL_KEYS().forEach(k => rosterOf(k).forEach(id => { if (id) HOLDER.get(seasonOf(k)).set(id, k); })); }
 const editObj = () => ({ r: Object.fromEntries(EDITS), n: Object.fromEntries(NAMES), a: Object.fromEntries(AGS), t: Object.fromEntries(TACS) });
-function saveEdits() { try { localStorage.setItem(STORE, JSON.stringify(editObj())); } catch (e) { /* private mode */ } }
+function saveEdits() { if ($("m-a") && $("m-a").options.length) fillTeamSelects(); try { localStorage.setItem(STORE, JSON.stringify(editObj())); } catch (e) { /* private mode */ } }
 function applyEditObj(o) {
   EDITS = new Map(); NAMES = new Map(); AGS = new Map(); TACS = new Map(); o = o || {};
   Object.entries(o.t || {}).forEach(([k, v]) => { if (TEAMDEF.has(k) && v && typeof v === "object") TACS.set(k, v); });
@@ -150,8 +150,8 @@ function initUI() {
   ["db-q", "db-tier", "db-region", "db-role", "db-status", "db-real"].forEach(id => $(id).addEventListener("input", renderDB));
   $("c-map").onchange = e => { compView = e.target.value; renderComp(); };
   $("c-reset").onclick = () => { const a = AGS.get(curKey); if (!a) return; delete a[compView]; if (!Object.keys(a).length) AGS.delete(curKey); saveEdits(); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(curKey); };
-  $("e-reset").onclick = () => { if (!curKey) return; NAMES.delete(curKey); AGS.delete(curKey); TACS.delete(curKey); setRoster(curKey, baseRoster(curKey)); note(teamName(curKey) + " 로스터와 요원 조합을 원래대로 되돌렸습니다."); refreshRoster(); };
-  $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터를 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); saveEdits(); rebuildHolder(); refreshRoster(); };
+  $("e-reset").onclick = () => { if (!curKey) return; resetTeam(curKey); note(teamName(curKey) + "의 로스터, 요원 조합, 전술 설정을 원래대로 되돌렸습니다. 이 팀에서 데려온 선수와 다른 팀으로 보낸 선수도 원래 팀으로 돌아갑니다."); refreshAll(); };
+  $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터, 요원 조합, 전술 설정을 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); AGS = new Map(); TACS = new Map(); saveEdits(); rebuildHolder(); refreshAll(); };
   $("t-share").onclick = shareLink;
   $("run-season").onclick = runSeason;
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
@@ -161,13 +161,12 @@ function initUI() {
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
   $("m-reset").onclick = () => {
-    const keys = [...new Set([$("m-a").value, $("m-b").value])], has = keys.some(k => AGS.has(k) || TACS.has(k));
-    if (has && !confirm(keys.map(teamName).join(", ") + "의 요원 조합과 공격/수비 설정(모든 맵)을 지우고 처음 상태로 되돌릴까요?")) return;
-    keys.forEach(k => { AGS.delete(k); TACS.delete(k); }); saveEdits();
+    const keys = [...new Set([$("m-a").value, $("m-b").value])], ed = keys.filter(isEdited);
+    if (ed.length && !confirm(ed.map(teamName).join(", ") + "의 로스터, 요원 조합, 공격/수비 설정(모든 맵)을 원래대로 되돌릴까요?")) return;
+    keys.forEach(resetTeam);
     $("m-tac").value = "both"; tacView = "*"; $("m-tmap").value = "*";
     document.querySelectorAll("#m-maps select").forEach(x => x.value = "");
-    $("m-out").innerHTML = ""; $("m-msg").textContent = "설정을 초기화했습니다.";
-    renderTac(); renderTeamList(); if (keys.includes(curKey)) { renderComp(); $("e-reset").disabled = !isEdited(curKey); }
+    $("m-out").innerHTML = ""; refreshAll(); $("m-msg").textContent = "두 팀을 원래 상태로 되돌렸습니다.";
   };
   $("m-ropp").innerHTML = '<option value="">팀 B (맞대결 상대)</option>' + LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
   $("m-smap").innerHTML = '<option value="*">맵 풀 전체 (' + DATA.maps.pool.length + '개)</option>' + DATA.maps.all.map(m => "<option>" + m + "</option>").join("");
@@ -195,6 +194,8 @@ function fillTeamSelects() {
   const h = LEAGUES.map(L => '<optgroup label="' + esc(L.name) + '">' + L.keys.map(k => '<option value="' + esc(k) + '">' + esc(teamName(k)) + (isEdited(k) ? " (수정)" : "") + "</option>").join("") + "</optgroup>").join("");
   ["m-a", "m-b"].forEach(id => { const v = $(id).value; $(id).innerHTML = h; if (v) $(id).value = v; });
 }
+/* after a reset: every list, badge and team menu that shows "수정" */
+function refreshAll() { const a = $("m-a").value, b = $("m-b").value; fillTeamSelects(); $("m-a").value = a; $("m-b").value = b; refreshRoster(); renderTac(); if (curKey) $("e-reset").disabled = !isEdited(curKey); }
 function refreshRoster() { renderTeamList(); renderEditor(); renderSearch(); }
 function note(msg) { const m = $("e-msg"); m.textContent = msg; m.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { m.hidden = true; }, 5000); }
 
@@ -352,6 +353,15 @@ function renderTac() {
     setTac(el.dataset.dpk, view, v => { const x = el.value; if (x.startsWith("stack:")) { v.dp = "stack"; v.def = x.slice(6); } else { v.def = ""; v.dp = x === "hold" && view === "*" ? "" : x; } });
     renderTac();
   });
+}
+/* put one team back as it was: roster (players taken from other teams go back to their slot there if it is empty,
+   players of this team who were moved elsewhere come back), name, agent comps and tactics */
+function resetTeam(key) {
+  const season = seasonOf(key), base = baseRoster(key), cur = rosterOf(key).filter(Boolean);
+  const others = ALL_KEYS().filter(k => k !== key && seasonOf(k) === season);
+  base.forEach(id => { if (!id || cur.includes(id)) return; others.forEach(k => { const r = rosterOf(k), i = r.indexOf(id); if (i >= 0) { r[i] = null; setRoster(k, r); } }); });
+  cur.forEach(id => { if (base.includes(id)) return; const home = others.find(k => baseRoster(k).includes(id)); if (!home) return; const r = rosterOf(home), i = baseRoster(home).indexOf(id); if (!r.includes(id) && !r[i]) { r[i] = id; setRoster(home, r); } });
+  NAMES.delete(key); AGS.delete(key); TACS.delete(key); setRoster(key, base);
 }
 function removeSlot(i) { const r = rosterOf(curKey); const id = r[i]; r[i] = null; setRoster(curKey, r); if (id) note(P.get(id).name + " 선수를 뺐습니다. 이제 소속 없음으로 처리됩니다."); refreshRoster(); }
 function addPlayer(id) {
@@ -754,7 +764,7 @@ let dbSort = { c: 7, dir: -1 };
       for both, and show that (so the shown gain is not inflated by having picked the luckiest one). */
 const REC_Q = [[4, 200, 2, 400, 600], [6, 300, 2, 800, 1200], [8, 500, 3, 1500, 2500]];   /* finalists, maps, kept, maps, check maps */
 /* positions: duelist (타격), sentinel (감시, Viper included), controller (연막), initiator (척후); every position 1 or 2
-   players, so one position has 2. shape: the counts asked for (null = any of the four) */
+   players, so one position has 2. shape: a list of the allowed count patterns (null = any of the four) */
 const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격", sentinel: "감시", controller: "연막", initiator: "척후" };
 const SHAPES = { any: null, duelist: [2, 1, 1, 1], sentinel: [1, 2, 1, 1], controller: [1, 1, 2, 1], initiator: [1, 1, 1, 2] };
 const posCount = ags => { const c = { duelist: 0, sentinel: 0, controller: 0, initiator: 0 }; ags.forEach(i => { if (AG[i] && c[AG[i].role] != null) c[AG[i].role]++; }); return c; };
@@ -762,7 +772,8 @@ const shapeLabel = ags => { const c = posCount(ags); return POS.map(r => c[r] + 
 function compOk(ags, shape) {
   if (new Set(ags).size !== ags.length) return false;
   const c = posCount(ags);
-  return POS.every((r, i) => shape ? c[r] === shape[i] : c[r] >= 1 && c[r] <= 2);
+  if (!shape) return POS.every(r => c[r] >= 1 && c[r] <= 2);
+  return shape.some(sh => POS.every((r, i) => c[r] === sh[i]));
 }
 const profOrder = p => AG.map((_, i) => i).sort((x, y) => (p.prof[y] || 0) - (p.prof[x] || 0));
 function famPool(p, k) { return profOrder(p).slice(0, k || 4); }
@@ -839,7 +850,8 @@ async function recommend() {
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
   const bonus = (map, c) => { const f = metaFit(map, agsOf(c)); return f ? mw / 100 * f.fit : 0; };
   const edge = (map, c) => Ys.reduce((t, Y) => t + sim.compEdge(X, Y, map, c), 0) / Ys.length + bonus(map, c) * 200;   /* 1 edge unit is about 0.5%p of round share */
-  const shape = SHAPES[$("m-rshape").value], famR = famComps(X.pl, shape), fams = famR.list, res = [];
+  /* position patterns ticked: all four (or none) = any */
+  const shKeys = [...document.querySelectorAll("#m-rshape input:checked")].map(x => x.value), shape = shKeys.length && shKeys.length < 4 ? shKeys.map(k => SHAPES[k]) : null, famR = famComps(X.pl, shape), fams = famR.list, res = [];
   const KN = { fam: "익숙한", new: "새로운", meta: "정석" };
   for (const map of maps) {
     const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape);
@@ -890,7 +902,7 @@ async function recommend() {
   let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", 맵 승률은 고른 뒤 새 시드로 현재 조합과 같은 맵 " + nV + "판" + (Ys.length > 1 ? "(상대마다 " + Math.max(2, 2 * Math.round(nV / Ys.length / 2)) + "판)" : "") + "에서 다시 잰 값, 괄호는 현재 조합 대비 (라운드 승률 차이가 95% 범위 안이면 차이 미미)</span></div>" +
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur", "fam", "new", "meta"].map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted'>" + (oppL ? esc(oppL.name) + "의 " + Ys.length + "팀과 맵마다 같은 판수씩 붙여 합친 결과로 고릅니다(맵 승률에 마우스를 올리거나 누르면 상대별 승률). 선수가 5명보다 적은 팀은 빈 자리를 대체 선수로 채웁니다." + (skipped.length ? " 실제 선수가 3명 미만이라 뺀 팀: " + skipped.map(k => esc(teamName(k))).join(", ") + "." : "") + " " : "") +
-    "조합마다 포지션 구성(타격, 감시, 연막, 척후. 바이퍼는 감시)과 선수별 요원, 그 요원의 숙련도, 정석 일치도를 보여 줍니다. 포지션마다 1~2명이고 " + (shape ? "구성은 " + POS.map((r, i) => shape[i] + POSKO[r]).join(" / ") + "로 고정했습니다. " : "2명인 포지션은 결과에 따라 정해집니다. ") +
+    "조합마다 포지션 구성(타격, 감시, 연막, 척후. 바이퍼는 감시)과 선수별 요원, 그 요원의 숙련도, 정석 일치도를 보여 줍니다. 포지션마다 1~2명이고 " + (shape ? "구성은 " + shape.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join(" / ")).join(", ") + " 중에서 골랐습니다. " : "2명인 포지션은 결과에 따라 정해집니다. ") +
     "밑줄 친 요원은 그 선수의 숙련도 상위 4개 밖의 요원입니다." + (famR.k > 4 ? " 이 구성은 상위 4개 요원만으로 만들 수 없어 익숙한 조합을 상위 " + famR.k + "개 요원까지 넓혀 찾았습니다." : "") +
     " 정석 조합은 맵별 정석 요원 목록에서 자리마다 하나씩 고르고 다섯 번째는 기사 추천 조합, 필수 요원, 다른 정석 후보에서 고른 뒤, 숙련도 합이 높은 순서로 선수에게 나눠 준 조합들 중에서 스크림으로 골랐습니다. 정석 일치도: 정석 자리 수, 필수 요원(기사), 기사 추천 조합과 겹치는 요원 수." +
     (mw ? " 순위를 정할 때 정석 일치도가 완전하면 라운드 승률 " + mw + "%p만큼 더 쳐 줍니다(표시한 승률은 스크림 결과 그대로)." : " 정석 반영은 꺼져 있어 순위는 스크림 결과만으로 정했습니다.") +

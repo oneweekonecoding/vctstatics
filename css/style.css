@@ -264,3 +264,9 @@ button.reset:hover { background: rgba(255, 70, 85, .12); }
 .rec-opt .pa .pos { display: inline-block; min-width: 30px; font-size: 11px; color: var(--text-secondary); border: 1px solid var(--line); border-radius: 4px; text-align: center; }
 .rec-opt .newag { text-decoration: underline dotted var(--series-4); text-underline-offset: 3px; }
 .rec-opt button { margin-top: 8px; align-self: flex-start; }
+.shapebox { display: flex; flex-direction: column; gap: 4px; flex-basis: 100%; }
+.shapebox .lbl { font-size: 12px; color: var(--text-secondary); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+label.chip { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 4px 10px; cursor: pointer; }
+label.chip:has(input:checked) { border-color: var(--accent); }
+@media (max-width: 640px) { label.chip { flex: 1 1 100%; min-height: 36px; } }
