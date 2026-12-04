@@ -8,9 +8,9 @@ const CFG=Object.assign({defBonusMap:D("mapmeta.json").defBonus},JSON.parse(fs.r
 const data={players:D("players.json"),teams:D("teams.json"),t2teams:[],agents:D("agents.json"),maps:D("maps.json"),birthdates:D("birthdates.json"),mapProfile:D("map_profile.json"),agentSkills:D("agent_skills.json")};
 const AGI=Object.fromEntries(data.agents.map((a,i)=>[a.en,i]));
 const R=data.teams.map(t=>t.roster);const N=+(process.env.N||600);
-function atkRate(map,tacA,tacB,compA,extra){const sim=createSim(data,Object.assign({seed:11},CFG,extra||{}));let w=0,n=0;
- for(let i=0;i<N;i++){const ros=R[i%R.length];const A=sim.team(ros,{tac:tacA,comp:compA?Object.fromEntries(ros.map((id,j)=>[id,AGI[compA[j]]])):undefined}),B=sim.team(ros,{tac:tacB});
-  const r=sim.simulateMap(A,B,{map,startAtk:i%2});r.rounds.forEach(x=>{if(x.atk!==0)return;n++;if(x.winner===0)w++;});}
+function atkRate(map,tacA,tacB,compA,extra){const sim=createSim(data,Object.assign({seed:11},CFG,extra||{}));let w=0,n=0;const pool=data.maps.pool;
+ for(let i=0;i<N;i++){const ros=R[i%R.length];if(map==="*"){var mp=pool[i%pool.length];}const A=sim.team(ros,{tac:tacA,comp:compA?Object.fromEntries(ros.map((id,j)=>[id,AGI[compA[j]]])):undefined}),B=sim.team(ros,{tac:tacB});
+  const r=sim.simulateMap(A,B,{map:map==="*"?mp:map,startAtk:i%2});r.rounds.forEach(x=>{if(x.atk!==0)return;n++;if(x.winner===0)w++;});}
  return w/n;}
 const out={};
 const base=atkRate("Bind",null,null);
@@ -20,6 +20,12 @@ out.haven_B=atkRate("Haven",{"*":{atk:{A:0,B:1,C:0}}},null)-atkRate("Haven",null
 out.no_smoke=atkRate("Bind",null,null,["Jett","Raze","Reyna","Neon","Phoenix"])-base;
 out.pro_comp=atkRate("Bind",null,null,["Brimstone","Viper","Raze","Fade","Skye"])-base;
 out.trap_comp=atkRate("Bind",null,null,["Cypher","Killjoy","Deadlock","Vyse","Chamber"])-base;
+/* attack pattern x defense pattern over the map pool (attack round win rate change against default x hold) */
+const pbase=atkRate("*",null,null);out.pat={};
+for(const ap of ["default","rush","tail","split","contact","fake"]){out.pat[ap]={};
+ for(const dp of ["hold","retake","push","stack"]){
+  const tb=dp==="stack"?{"*":{def:"A"}}:{"*":{dp}}, ta={"*":{ap}};
+  out.pat[ap][dp]=+(atkRate("*",ta,tb)-pbase).toFixed(4);}}
 /* default play: same-region pairs, every pool map, tactics on vs off */
 const sideOn={},sideOff={};
 for(const [flag,store] of [[true,sideOn],[false,sideOff]]){const sim=createSim(data,Object.assign({seed:5},CFG,{tactics:flag}));
@@ -28,4 +34,4 @@ out.def_rate_shift=Object.fromEntries(Object.keys(sideOn).map(m=>[m,+(sideOn[m]-
 for(const k in out)if(typeof out[k]==="number")out[k]=+out[k].toFixed(4);
 out.base_atk_bind=+base.toFixed(4);
 console.log(JSON.stringify(out));
-if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify(Object.assign({n:N,cfg:{kSite:CFG.kSite,kRot:CFG.kRot,kUtil:CFG.kUtil}},out)));
+if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify(Object.assign({n:N,cfg:{kSite:CFG.kSite,kRot:CFG.kRot,kUtil:CFG.kUtil,kPat:CFG.kPat}},out)));

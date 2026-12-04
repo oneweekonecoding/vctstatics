@@ -3,7 +3,8 @@
 # not yet in tools/cache (vlr.gg). Engine settings are in tools/engine_cfg.json and js/app.js (ENGINE_CFG).
 set -e
 python3 tools/build_agent_skills.py > /dev/null   # utility tags from the official ability texts (scrape_agent_skills.py)
-python3 tools/build_map_profile.py  > /dev/null   # map sites, pro agent picks and utility per map
+python3 tools/map_structure.py      > /dev/null   # sites, lanes, distances, rotations from the VCT MANAGE layout grids
+python3 tools/build_map_profile.py  > /dev/null   # map structure, pro agent picks and utility per map
 python3 tools/fit_rating.py      > /dev/null   # vlr.gg rating formula for simulated maps
 python3 tools/build_players.py   > /dev/null   # team-results adjustment, tier-2 conversion, shrinkage, OVR
 python3 tools/build_mapmeta.py                  # per-map side balance, team map strength

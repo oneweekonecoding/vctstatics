@@ -1,7 +1,7 @@
 """Career data for the player page (run after scrape_careers.py and build_players.py).
 
   data/careers.json  {player id: {"vlr": vlr player id, "lp": {title, name, country} when a verified Liquipedia page exists,
-                     "teams": [[team, role, start, end, inactive from, current, source vlr|lp|vlr+lp, dates disagree]], "ev": [[event id, maps, rating,
+                     "teams": [[team, role, start, end, inactive from, current, source vlr|lp|vlr+lp|vctm, dates disagree]], "ev": [[event id, maps, rating,
                      acs, kd, kast, adr, kpr, apr, fkfd, hs, team], ...]}}   events oldest first
   data/events.json   {event id: [name, first match date (YYYY-MM-DD), tier, international]}
 
@@ -21,6 +21,15 @@ C = json.load(open(RAW("careers.json"), encoding="utf-8")) if os.path.exists(RAW
 EXTRA = json.load(open(RAW("careers_search.json"), encoding="utf-8")) if os.path.exists(RAW("careers_search.json")) else {}
 LPP = json.load(open(RAW("lp_parsed.json"), encoding="utf-8")) if os.path.exists(RAW("lp_parsed.json")) else {}   # merge_liquipedia.py
 from career_util import from_vlr, merge, order
+# VCT MANAGE 2.0 (the owner's game, tools/raw/vctmanage.json): league and team per year 2024-2026; used only for players
+# with no vlr.gg team history, matched by player id, or by name when no other player has that name
+VM = json.load(open(RAW("vctmanage.json"), encoding="utf-8")).get("stg1", {}) if os.path.exists(RAW("vctmanage.json")) else {}
+def from_vm(rows):
+    out = []
+    for y, lg, team in sorted(rows):
+        if out and out[-1]["team"] == team and int(out[-1]["end"]) == y - 1: out[-1]["end"] = str(y); continue
+        out.append({"team": team, "role": "", "start": str(y), "end": str(y), "inactive": None, "cur": False, "src": "vctm", "league": lg})
+    return out
 
 by = defaultdict(list)
 for p in players: by[p["name"].lower()].append(p)
@@ -70,6 +79,10 @@ for p in players:
     pid = p["id"]; vid = vid_of.get(pid)
     car = C.get(str(vid)) or EXTRA.get(str(vid)) if vid else None
     vt = [from_vlr(t + [1]) for t in car["cur"]] + [from_vlr(t + [0]) for t in car["past"]] if car else []
+    if not vt:
+        nm = p["name"]; uniq = len(by.get(nm.lower(), [])) == 1
+        vmr = VM.get(pid) or (VM.get(nm) if uniq else None)
+        if vmr: vt = from_vm(vmr)
     lp = LPP.get(pid) if LPP.get(pid, {}).get("verified") else None
     ent = order(merge(vt, lp["history"]) if lp else vt)
     # [team, role, start, end, inactive from, current, source, vlr/liquipedia start dates disagree]

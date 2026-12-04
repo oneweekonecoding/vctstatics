@@ -26,9 +26,9 @@ function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charC
 function createSim(data, cfg) {
   cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
     dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13, mapScale: 77,
-    tactics: true, kSite: 0, kRot: 0, kUtil: 0 }, cfg || {});
+    tactics: true, kSite: 0, kRot: 0, kUtil: 0, kPat: 0 }, cfg || {});
   /* tactics: site and agent-utility model (needs data.mapProfile); kSite: duel modifier per defender missing from the attacked
-     site against an even spread; kRot: per second of rotation above the map mean; kUtil: per utility point.
+     site against an even spread; kRot: per second of rotation above the map mean; kUtil: per utility point; kPat: per unit of the pattern table (CMAT).
      tools/tactics_check.js measures what they do to round win rates; values in tools/engine_cfg.json */
   /* measure: true switches four rules to read players' real records directly (first duel from real FK/FD, HS% from real HS%,
      assists from real APR, and saves when a side is down 2+). Set by the web app; off keeps the original game behaviour. */
@@ -66,13 +66,27 @@ function createSim(data, cfg) {
     return s;
   }
   function siteNames(map) { return MP[map] ? Object.keys(MP[map].sites) : null; }
-  function tacOf(T, map) { return (T.tac && (T.tac[map] || T.tac["*"])) || null; }
+  /* a team's plan on a map: the map's own settings over the "*" (all maps) settings */
+  function tacOf(T, map) { if (!T.tac) return null; return Object.assign({}, T.tac["*"] || {}, T.tac[map] || {}); }
+  /* attack and defense patterns and the attacker bonus for each pair: VCT MANAGE 2.0 (the owner's game), in its duel
+     units; cfg.kPat scales them to this engine. default x hold = 0, so default play is unchanged. */
+  const APAT = ["default", "rush", "tail", "split", "contact", "fake"], DPAT = ["hold", "retake", "push", "stack"];
+  const CMAT = { rush: { hold: -0.5, retake: 1.5, push: 2.5, stack: 0 }, default: { hold: 0, retake: 0.5, push: -2.5, stack: 1.5 }, tail: { hold: 1.5, retake: -2, push: -1, stack: 1 },
+    split: { hold: 2.5, retake: -1.5, push: 0, stack: 0 }, contact: { hold: 1.5, retake: 0, push: -3, stack: 0.5 }, fake: { hold: 0.5, retake: -1.5, push: -0.5, stack: 2.5 } };
+
   function chooseSite(T, map, names) {
     const t = tacOf(T, map), w = names.map(n => t && t.atk ? Math.max(0, +(t.atk[n] || 0)) : 1), sum = w.reduce((a, b) => a + b, 0);
     if (!sum) return pick(names);
     let r = R() * sum; for (let i = 0; i < names.length; i++) { r -= w[i]; if (r <= 0) return names[i]; } return names[names.length - 1];
   }
   function defSetup(T, map, names) { const t = tacOf(T, map), d = t && t.def; return d && names.includes(d) ? d : ""; }
+  function atkPat(T, map, site) {
+    const t = tacOf(T, map), p = t && APAT.includes(t.ap) ? t.ap : "default", M = MP[map];
+    /* a split needs a second route into the site: mid on maps that have one (and reach that site), a neighbouring lane on 3-site maps */
+    if (p === "split" && M && Object.keys(M.sites).length === 2 && !(M.mid_to || []).includes(site)) return "default";
+    return p;
+  }
+  function defPat(T, map, setup) { if (setup) return "stack"; const t = tacOf(T, map); return t && DPAT.includes(t.dp) && t.dp !== "stack" ? t.dp : "hold"; }
   /* defenders on the attacked site: even spread by default; a stack puts 3.5 (2 sites) or 3 (3 sites) on one site */
   function presence(setup, site, n) { if (!setup) return 5 / n; const st = n === 2 ? 3.5 : 3; return setup === site ? st : (5 - st) / (n - 1); }
   const UPSET = (data.tactics && data.tactics.UPSET) || { basic: { S: 5.6, sd: 2.4, p: 0.24 } };
@@ -158,14 +172,29 @@ function createSim(data, cfg) {
       const alive = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], rk = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], ra = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], kastF = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
       /* site and utility modifiers for this round (added to the attackers' duels; pre-plant, then post-plant) */
       const names = cfg.tactics ? siteNames(opts.map) : null;
-      let site = null, setup = "", preM = 0, ppM = 0;
+      let site = null, setup = "", ap = "default", dp = "hold", preM = 0, ppM = 0, ppK = 1;
       if (names) {
         const M = MP[opts.map], nS = names.length, sd = M.sites;
         site = chooseSite(T[atk], opts.map, names); setup = defSetup(T[def], opts.map, names);
+        ap = atkPat(T[atk], opts.map, site); dp = defPat(T[def], opts.map, setup);
+        /* the pattern table (CMAT) carries the pattern-against-pattern balance; on top, patterns change how much the map
+           structure and the comps matter (all scaled on deviations from the map's pro average, so they add no fixed
+           bonus): a rush leans on the site's rotation time and less on utility, a lurk also stretches rotations, a split
+           (second route needed) makes one more smoke useful and the defenders' hold utility count less, contact leans on
+           recon, a fake spends some utility, a retake leans on retake utility instead of hold utility */
+        const pres = presence(setup, site, nS);
+        let exK = 1, hoK = 1, rotK = setup && setup !== site ? 1.5 : 1, capAdd = 0, reconK = 1;
+        if (ap === "rush") { exK = 0.5; rotK *= 1.5; }
+        if (ap === "split") { hoK = 0.75; capAdd = 1; }
+        if (ap === "tail") rotK *= 1.3;
+        if (ap === "contact") reconK = 1.4;
+        if (ap === "fake") exK = 0.8;
+        if (dp === "retake") { hoK *= 0.6; ppK = 1.3; }
         const meanRot = names.reduce((a, n) => a + sd[n].rot, 0) / nS, cap = sd[site].entr + 1;
         const ua = utilOf(T[atk], [0, 1, 2, 3, 4]), ud = utilOf(T[def], [0, 1, 2, 3, 4]), avg = M.util || {};
-        const ex = uScore(ua, W.exec, cap) - uScore(avg, W.exec, cap), ho = uScore(ud, W.hold, 0, ua.counter) - uScore(avg, W.hold, 0, avg.counter);
-        preM = cfg.kSite * (5 / nS - presence(setup, site, nS)) + cfg.kRot * (sd[site].rot - meanRot) * (setup && setup !== site ? 1.5 : 1) + cfg.kUtil * (ex - ho);
+        const wx = reconK === 1 ? W.exec : Object.assign({}, W.exec, { recon: W.exec.recon * reconK });
+        const ex = exK * (uScore(ua, wx, cap + capAdd) - uScore(avg, wx, cap + capAdd)), ho = hoK * (uScore(ud, W.hold, 0, ua.counter) - uScore(avg, W.hold, 0, avg.counter));
+        preM = cfg.kSite * (5 / nS - pres) + cfg.kRot * (sd[site].rot - meanRot) * rotK + cfg.kUtil * (ex - ho) + cfg.kPat * CMAT[ap][dp];
       }
       const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
       const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
@@ -177,7 +206,7 @@ function createSim(data, cfg) {
           if (names) {
             const M = MP[opts.map], avg = M.util || {}, fa = alive[atk].length / 5, fd = alive[def].length / 5;
             const ua = utilOf(T[atk], alive[atk]), ud = utilOf(T[def], alive[def]);
-            ppM = cfg.kUtil * ((uScore(ua, W.pp, 0, ud.counter) - fa * uScore(avg, W.pp, 0, avg.counter)) - (uScore(ud, W.retake) - fd * uScore(avg, W.retake)));
+            ppM = cfg.kUtil * ((uScore(ua, W.pp, 0, ud.counter) - fa * uScore(avg, W.pp, 0, avg.counter)) - ppK * (uScore(ud, W.retake) - fd * uScore(avg, W.retake)));
           }
         }
         if (!plant && t > 100) { winner = def; how = "time"; break; }
@@ -225,7 +254,7 @@ function createSim(data, cfg) {
       cash[winner] += 3000 + alive[winner].length * 0; lossN[winner] = 0; lossN[1 - winner] = Math.min(3, lossN[1 - winner] + 1);
       cash[1 - winner] += 1900 + 500 * (lossN[1 - winner] - 1);
       [0, 1].forEach(tm => { cash[tm] = Math.min(9000, cash[tm] + rk[tm].reduce((x, y) => x + y, 0) * 200); });
-      rounds.push({ rn, atk, winner, how, buy, site, setup, plant: !!plant });
+      rounds.push({ rn, atk, winner, how, buy, site, setup, ap, dp, plant: !!plant });
       rn++;
       const [a, b] = score;
       if ((a >= 13 || b >= 13) && Math.abs(a - b) >= 2) break;

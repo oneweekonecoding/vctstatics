@@ -177,3 +177,5 @@ label.sm { font-size: 13px; }
 @media (max-width: 860px) { .tac-grid { grid-template-columns: 1fr; } }
 .sitetab { margin-top: 8px; width: auto; }
 .tacbox + .row { margin-top: 12px; }
+td.pos { color: var(--good, #3fb68b); font-weight: 600; }
+td.neg { color: var(--bad, #ff6b6b); font-weight: 600; }
