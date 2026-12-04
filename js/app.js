@@ -160,18 +160,18 @@ function initUI() {
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
   $("m-scrim").onclick = scrimLeague; $("d-scrim").onclick = scrim; $("m-rec").onclick = recommend;
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
-  ["m-a", "m-b", "m-rteam"].forEach(id => $(id).addEventListener("change", renderRoleFix));
+  $("m-a").addEventListener("change", () => { renderRoleFix(); oppToLeague(); });
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
   $("m-reset").onclick = () => {
-    const keys = [...new Set([$("m-a").value, $("m-b").value])], ed = keys.filter(isEdited);
+    const one = oneTeam(), keys = [...new Set(one ? [$("m-a").value] : [$("m-a").value, $("m-b").value])], ed = keys.filter(isEdited);
     if (ed.length && !confirm(ed.map(teamName).join(", ") + "의 로스터, 요원 조합, 공격/수비 설정(모든 맵)을 원래대로 되돌릴까요?")) return;
     keys.forEach(resetTeam);
     $("m-tac").value = "both"; tacView = "*"; $("m-tmap").value = "*";
-    $("s-out").innerHTML = ""; $("d-out").innerHTML = ""; refreshAll(); $("s-msg").textContent = $("d-msg").textContent = "두 팀을 원래 상태로 되돌렸습니다.";
+    $("s-out").innerHTML = ""; $("d-out").innerHTML = ""; refreshAll(); $("s-msg").textContent = $("d-msg").textContent = (one ? "팀을" : "두 팀을") + " 원래 상태로 되돌렸습니다.";
   };
-  $("m-ropp").innerHTML = '<option value="">팀 B (맞대결 상대)</option>' + LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
-  $("m-sopp").innerHTML = $("m-ropp").innerHTML.replace('<option value="">팀 B (맞대결 상대)</option>', "");   /* team B alone: the 1대1 스크림 tab */
+  $("m-ropp").innerHTML = LEAGUES.filter(L => L.vct).map(L => '<option value="' + esc(L.id) + '">권역 전체: ' + esc(L.name) + "</option>").join("") + LEAGUES.filter(L => !L.vct).map(L => '<option value="' + esc(L.id) + '">리그 전체: ' + esc(L.name) + "</option>").join("");
+  $("m-sopp").innerHTML = $("m-ropp").innerHTML;   /* one team against a league; team A against team B is the 1대1 스크림 tab */
   $("m-smap").innerHTML = $("d-smap").innerHTML = '<option value="*">맵 풀 전체 (' + DATA.maps.pool.length + '개)</option>' + DATA.maps.all.map(m => "<option>" + m + "</option>").join("");
   $("modal-x").onclick = closeModal; $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
@@ -185,7 +185,7 @@ function initUI() {
   });
   initTips(); renderCal();
   selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
-  fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen";
+  fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen"; oppToLeague();
   renderDB(); renderTac(); renderRoleFix(); renderShapes();
 }
 function showTab(t) {
@@ -193,7 +193,7 @@ function showTab(t) {
   document.querySelectorAll(".tabpane").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
   if (t === "season" && curKey) { const L = TEAM_LEAGUE.get(curKey); if (L && !LAST) $("o-league").value = L.id; }
   /* the team pickers (#m-teams) live in whichever of the two scrim tabs is open */
-  if (t === "scrim" || t === "duel") { $(t === "duel" ? "d-slot" : "s-slot").appendChild($("m-teams")); fillTeamSelects(); renderTac(); }
+  if (t === "scrim" || t === "duel") { $(t === "duel" ? "d-slot" : "s-slot").appendChild($("m-teams")); $("m-a-l").textContent = t === "duel" ? "팀 A" : "팀"; $("m-reset").title = t === "duel" ? "두 팀의 로스터, 조합, 공수 계획과 결과를 처음 상태로" : "팀의 로스터, 조합, 공수 계획과 결과를 처음 상태로"; fillTeamSelects(); renderTac(); }
   if (t === "db") renderDB();
 }
 function fillTeamSelects() {
@@ -204,7 +204,7 @@ function fillTeamSelects() {
    agent (the agent list is in the player's pick order; a fixed agent wins over a fixed role) */
 function renderRoleFix() {
   const box = $("m-rroles"); if (!box || !DATA) return;
-  const key = [$("m-a").value, $("m-b").value][+$("m-rteam").value], ids = rosterOf(key).filter(Boolean);
+  const key = $("m-a").value, ids = rosterOf(key).filter(Boolean);
   const RO = ["duelist", "initiator", "controller", "sentinel"], RK = { duelist: "타격대", initiator: "척후대", controller: "연막", sentinel: "감시자" };
   box.innerHTML = '<span class="lbl">선수별 역할, 요원 고정</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", ag = AGFIX.has(id) ? AGFIX.get(id) : -1;
     const pp = { id, prof: p.prof || [] }, ord = AG.map((_, i) => i).sort((x, y) => pickKey(pp, y) - pickKey(pp, x));
@@ -740,6 +740,10 @@ function renderCal() {
 }
 
 /* ------------------------------------------------------------------ match */
+/* the scrim tab uses team A alone (against a league); the 1대1 스크림 tab uses both */
+const oneTeam = () => $("s-slot").contains($("m-teams"));
+/* point the two league pickers of the scrim tab at team A's own league */
+function oppToLeague() { const L = TEAM_LEAGUE.get($("m-a").value); if (!L) return; ["m-ropp", "m-sopp"].forEach(id => { if ([...$(id).options].some(o => o.value === L.id)) $(id).value = L.id; }); }
 function matchTeams() {
   const a = $("m-a").value, b = $("m-b").value, y = +$("m-year").value;
   const msg = $("s-msg");
@@ -961,14 +965,14 @@ function recSwipe(cd) {
   track.addEventListener("pointercancel", () => { x0 = null; });
 }
 async function recommend() {
-  const tm = matchTeams(); if (!tm) return; const side = +$("m-rteam").value, X = tm[side], key = [$("m-a").value, $("m-b").value][side];
+  const key = $("m-a").value, X = buildTeam(key, +$("m-year").value, $("m-tac").value);
   RECPRIO = (AGS.get(key) || {})._p || {};
-  const oppL = $("m-ropp").value ? LEAGUES.find(l => l.id === $("m-ropp").value) : null, y = +$("m-year").value, mode = $("m-tac").value;
+  const oppL = LEAGUES.find(l => l.id === $("m-ropp").value), y = +$("m-year").value, mode = $("m-tac").value;
   /* region: every team of the league with at least 3 real players (fewer would be mostly stand-ins) */
   const nReal = k => rosterOf(k).filter(Boolean).length, skipped = oppL ? oppL.keys.filter(k => k !== key && nReal(k) < 3) : [];
-  const Ys = oppL ? oppL.keys.filter(k => k !== key && nReal(k) >= 3).map(k => buildTeam(k, y, mode)) : [tm[1 - side]];
+  const Ys = oppL ? oppL.keys.filter(k => k !== key && nReal(k) >= 3).map(k => buildTeam(k, y, mode)) : [];
   const oppName = oppL ? oppL.name + " " + Ys.length + "팀" : Ys[0].name;
-  if (!Ys.length) { $("d-msg").textContent = "상대할 팀이 없습니다."; return; }
+  if (!Ys.length) { $("s-msg").textContent = "상대할 팀이 없습니다."; return; }
   const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
@@ -992,7 +996,7 @@ async function recommend() {
       const pool = pools[kind].map(toC);
       let fin = pool.map(c => ({ c, e: edge(map, c) })).sort((a, b) => b.e - a.e).slice(0, Math.max(nf, TOP + 1));
       if ((kind === "fam" || (kind === "prio" && shapeKeyOf(agsOf(curC)) === topShape)) && curOk && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC });
-      $("d-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
+      $("s-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
       const sc = x => x.r.rs + bonus(map, x.c);
       fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n1, seed + 1) })).sort((a, b) => sc(b) - sc(a)).slice(0, Math.max(nk, TOP));
       fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n2, seed + 2) })).sort((a, b) => sc(b) - sc(a)).slice(0, TOP);
@@ -1003,7 +1007,7 @@ async function recommend() {
     }
     res.push(out);
   }
-  btn.disabled = false; $("d-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + oppName + ")";
+  btn.disabled = false; $("s-msg").textContent = "조합 추천 시드 " + seed + " (" + X.name + " 기준, 상대 " + oppName + ")";
   const KT = { cur: "현재 조합", prio: "우선 구성 최적 (" + SHAPE_NAME[topShape] + ")", fam: "익숙한 최적 조합", new: "새로운 최적 조합 (낯선 요원 " + nNew + "명)", meta: "정석 최적 조합" };
   const fam = new Map(X.pl.map(p => [p.id, new Set(famPool(p))]));
   /* one comp: win rate, gain over the current comp, players by position */
@@ -1040,15 +1044,15 @@ async function recommend() {
       X.pl.some(fixedOf) ? "고정 " + X.pl.filter(fixedOf).map(p => esc(p.name) + " " + esc(fixedOf(p))).join(", ") : "",
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
-  $("d-out").innerHTML = h;
-  $("d-out").querySelectorAll(".rec-opt").forEach(recSwipe);
-  $("d-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
+  $("s-out").innerHTML = h;
+  $("s-out").querySelectorAll(".rec-opt").forEach(recSwipe);
+  $("s-out").querySelectorAll("[data-rapply]").forEach(b => b.onclick = () => {
     const [i, k, j] = b.dataset.rapply.split(":"), r = res[+i], c = r[k][+j].c, a = JSON.parse(JSON.stringify(AGS.get(key) || {}));
     a[r.map] = Object.fromEntries(Object.entries(c).filter(([pid]) => P.has(pid)));
     AGS.set(key, a); saveEdits(); b.textContent = "적용됨"; b.disabled = true;
     const sw = $("m-tac").value === "auto" || $("m-tac").value === "site"; if (sw) $("m-tac").value = "both";
     renderTac(); renderTeamList(); if (curKey === key) { renderComp(); $("e-reset").disabled = !isEdited(key); }
-    $("d-msg").textContent = r.map + "에 " + KN[k] + " " + (+j + 1) + "순위 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
+    $("s-msg").textContent = r.map + "에 " + KN[k] + " " + (+j + 1) + "순위 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
 }
 /* ------------------------------------------------------------------ player comparison (hexagon)

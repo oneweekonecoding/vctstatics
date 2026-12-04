@@ -318,3 +318,4 @@ table.dmat td, table.dmat th { white-space: nowrap; }
 details.fn summary { cursor: pointer; color: var(--text-secondary); }
 details.fn[open] summary { margin-bottom: 4px; }
 .coach .cnote.warn { color: inherit; }
+#s-slot .tb { display: none; }
