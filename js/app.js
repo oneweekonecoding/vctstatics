@@ -11,7 +11,7 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
 const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 130, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], bigK: 0.04, kastFit: [77.06,  6.08,  22.28,  -22.35], powO: 0.75, powW: {"aim": 0.031, "frag": 0.165, "fire": 0.026, "surv": 0.017, "entry": 0.025, "util": 0.017, "kast": 0.013, "cons": 0.034, "big": 0.014, "flex": 0}, year: BASE_YEAR };   // same as tools/engine_cfg.json
+const ENGINE_CFG = { duelScale: 130, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], bigK: 0.04, kastFit: [77.06,  6.08,  22.28,  -22.35], kastSq: [0.17, 70.85], powO: 0.75, powW: {"aim": 0.031, "frag": 0.165, "fire": 0.026, "surv": 0.017, "entry": 0.025, "util": 0.017, "kast": 0.013, "cons": 0.034, "big": 0.014, "flex": 0}, year: BASE_YEAR };   // same as tools/engine_cfg.json
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };

@@ -342,8 +342,10 @@ function createSim(data, cfg) {
   /* cfg.kastFit [c0, c1, c2, c3]: the engine's own KAST (%) fitted as c0 + c1 KPR + c2 APR + c3 deaths per round over
      simulated players (tools/fit_kast.js). A player's real KAST minus that line is his gap (trades, survival habits the
      duel model does not carry): each round a missing KAST is credited, or a credited one dropped, with the probability
-     that moves his rate by that gap. */
-  function kastOff(p) { const C = cfg.kastFit, s = p.s; if (!C || !s || s.kast == null) return 0; if (p._ko == null) p._ko = s.kast - (C[0] + C[1] * s.kpr + C[2] * s.apr + C[3] * s.kpr / Math.max(0.3, s.kd)); return p._ko; }
+     that moves his rate by that gap. cfg.kastSq [c, m]: the target is his real KAST pulled c of the way to m, the tier-1
+     mean, so the simulated spread (real spread plus the sampling noise of the simulated rounds) matches the real one;
+     the order of players is unchanged. */
+  function kastOff(p) { const C = cfg.kastFit, s = p.s; if (!C || !s || s.kast == null) return 0; if (p._ko == null) { const Q = cfg.kastSq || [0, 71]; p._ko = s.kast - Q[0] * (s.kast - Q[1]) - (C[0] + C[1] * s.kpr + C[2] * s.apr + C[3] * s.kpr / Math.max(0.3, s.kd)); } return p._ko; }
   function finishLine(L) {
     const r = Math.max(1, L.rounds);
     const o = Object.assign({}, L, { acs: Math.round(L.cs / r), adr: Math.round(L.dmg / r), kpr: +(L.k / r).toFixed(3), apr: +(L.a / r).toFixed(3), kd: +(L.d ? L.k / L.d : L.k).toFixed(2),
