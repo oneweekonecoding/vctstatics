@@ -24,7 +24,9 @@ for p in players:                                   # start from the ratings bui
     if "ovr0" in p: p["ovr"] = p["ovr0"]
     if "rt0" in p: p["rt"] = p["rt0"]
 MR, SDR, BMU, BSD = json.load(open(D("build_report.json")))["rating_to_ovr"]
-pw = lambda p: 0.45 * p["ovr"] + 0.2 * p["A"]["aim"] + 0.12 * p["A"]["fire"] + 0.08 * p["A"]["entry"] + 0.07 * p["A"]["util"] + 0.08 * p["A"]["cons"]
+POW_W = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine_cfg.json")))["powW"]   # the engine's pow() weights
+POW_O = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine_cfg.json"))).get("powO", 0.45)
+pw = lambda p: POW_O * p["ovr"] + sum(w * p["A"].get(k, 50) for k, w in POW_W.items())
 slope = json.loads(subprocess.check_output(["node", os.path.join(ROOT, "tools", "engine_slope.js")]))["slope"]
 
 by = defaultdict(list)

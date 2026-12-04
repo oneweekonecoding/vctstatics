@@ -11,7 +11,7 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
 const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 105, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], year: BASE_YEAR };   // same as tools/engine_cfg.json
+const ENGINE_CFG = { duelScale: 130, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], bigK: 0.04, powO: 0.75, powW: {"aim": 0.031, "frag": 0.165, "fire": 0.026, "surv": 0.017, "entry": 0.025, "util": 0.017, "kast": 0.013, "cons": 0.034, "big": 0.014, "flex": 0}, year: BASE_YEAR };   // same as tools/engine_cfg.json
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };
@@ -847,6 +847,8 @@ function compOk(ags, shape) {
   if (new Set(ags).size !== ags.length) return false;
   const c = posCount(ags); if (POS.some(r => c[r] > 2)) return false;
   const pats = shape ? shape.pats : Object.values(SHAPES).filter(Boolean), other = shape ? shape.other : true;
+  /* a comp with a single duelist must have a 1st-line duelist on it (1선: 네온, 레이즈, 제트, 웨이레이, 허시) */
+  if (c.duelist === 1 && subOf(ags.find(i => AG[i] && AG[i].role === "duelist")) !== "1선") return false;
   if (pats.some(sh => POS.every((r, i) => c[r] === sh[i]))) return true;
   return other && roleFit(ags).ok;
 }
@@ -973,11 +975,9 @@ async function recommend() {
     /* player -> agent, ordered by position (타격, 감시, 연막, 척후) */
     const rows = X.pl.map(p => ({ p, a: o.c[p.id] })).sort((x, y) => POS.indexOf((AG[x.a] || {}).role) - POS.indexOf((AG[y.a] || {}).role));
     const list = '<div class="shape">' + shapeLabel(ags) + "</div>" + rows.map(({ p, a }) => { const g = AG[a], pr = p.prof[a] || 0, low = !fam.get(p.id).has(a);
-      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + (subOf(a) ? esc(subOf(a)) + ", " : "") + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
-    const R = roleFit(ags), lv = v => v >= 1 ? "충분" : v >= 0.5 ? "보통" : "부족";
-    const roleL = '<div class="muted" data-tip="' + esc("나무위키 발로란트/요원 4장 기준. 정보 " + R.info.toFixed(1) + ", 영역 " + R.space.toFixed(2) + ", 진입 " + R.entry.toFixed(1) + (R.smoke === "sub" ? ", 메인 연막 없음" : "") + (R.solo ? ", " + koOf(R.solo) + " 혼자 정보와 진입을 맡음" : "")) + '">역할 분담: 정보 ' + lv(R.info) + ", 영역 " + lv(R.space) + ", 진입 " + lv(R.entry) + (R.solo ? ", " + esc(koOf(R.solo)) + " 의존" : "") + ", 패치 메타 " + R.nMeta + "/" + R.nm + "</div>";
+      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
     const f = metaFit(r.map, ags), rf = recentFit(X.pl, ags), nRec = X.pl.filter((p, j) => recMaps(p, ags[j]) >= 3).length, fit = (f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "") +
-      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>" + roleL;
+      '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>";
     const tip = Ys.length > 1 ? ' data-tip="' + esc("상대별 맵 승률: " + o.r.per.map(x => x.name + " " + pct(x.mw)).join(", ")) + '"' : "";
     let res_ = '<div class="rec-r"' + tip + '><b class="big">' + pct(o.r.mw) + "</b>";
     if (base && o.same) res_ += ' <span class="badge">현재 조합 유지</span>';
@@ -1015,7 +1015,11 @@ async function recommend() {
    Up to 5 players. Three views: the six 0-100 attributes; six real stats; the same six from the last scrim. Stats are
    placed as percentiles among tier-1 players with real records, so every axis runs 0 to 100. */
 let CMP = [], CMPMODE = "attr", LASTSCRIM = null, CMPREF = null;
-const CMP_ATTR = [["조준", "aim"], ["화력", "fire"], ["진입", "entry"], ["유틸", "util"], ["꾸준함", "cons"], ["경험", "exp"]];
+/* the eleven attributes (tools/build_players.py): name, key, the real number behind it */
+const ATTRS = [["조준", "aim", "헤드샷 비율"], ["화력", "fire", "라운드당 피해량(ADR)"], ["킬 결정력", "frag", "라운드당 킬(KPR)"], ["생존", "surv", "라운드당 데스, 적을수록 높음"],
+  ["진입", "entry", "첫 킬/첫 데스 비율"], ["팀 지원", "util", "라운드당 어시스트(APR)"], ["라운드 기여", "kast", "KAST"], ["안정성", "cons", "대회별 레이팅 기복, 작을수록 높음"],
+  ["큰 경기", "big", "국제전 레이팅 - 자기 리그 레이팅 (기록 없으면 50)"], ["요원 폭", "flex", "실제로 쓰는 요원 수(맵 비중 기준)"], ["경험", "exp", "맵 수, 대회 수, 국제전 출전"]];
+const CMP_ATTR = ATTRS;
 const CMP_STAT = [["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 0], ["FK/FD", "fkfd", 2], ["APR", "apr", 2], ["HS%", "hs", 0]];
 function cmpRef() {
   if (!CMPREF) { CMPREF = {}; const t1 = [...P.values()].filter(p => p.tier === 1 && SR(p)); CMP_STAT.forEach(([, k]) => { CMPREF[k] = t1.map(p => SR(p)[k]).filter(v => v != null).sort((a, b) => a - b); }); }
@@ -1204,12 +1208,12 @@ const REGNAME = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중�
 async function openPlayer(id) {
   const p = P.get(id); if (!p) return;
   const known = hasAge(p), ct = curTeamOf(id), inCur = rosterOf(curKey).includes(id), full = !rosterOf(curKey).includes(null);
-  const attrs = [["조준", "aim"], ["화력", "fire"], ["진입", "entry"], ["유틸", "util"], ["꾸준함", "cons"], ["경험", "exp"]];
+  const attrs = ATTRS;
   let h = "<h2>" + esc(p.name) + ' <span class="ovr" title="vlr.gg 기준 레이팅 (팀 성적, 표본, 2부 환산, 권역 보정 포함)">' + fx(p.rt, 2) + "</span>" + (p.est ? ' <span class="badge">실제 기록 없음, 평균값으로 계산</span>' : "") + "</h2>" +
     '<div class="muted">2027 팀 ' + esc(curTeamOf(id, "2027") ? teamName(curTeamOf(id, "2027")) : "소속 없음") + " / 2026 팀 " + esc(curTeamOf(id, "2026") ? teamName(curTeamOf(id, "2026")) : (p.team || "-")) + " / " + esc(p.league || "") + " / " + esc(p.nat || "") + "</div>" +
     '<div class="kv"><div><span>역할</span>' + ROLE[p.role] + "</div><div><span>나이 (2026.11.19 기준)</span>" + (known ? ageOf(p) + "세" : "미상") + "</div><div><span>주 요원</span>" + esc((p.topag || []).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ") || "-") + "</div><div><span>기록에 쓴 맵 수</span>" + p.maps + "</div><div><span>최근 레이팅 추세</span>" + (p.trend > 0 ? "+" : "") + fx(p.trend, 3) + "</div>" +
     (p.radj != null ? "<div><span>레이팅 구성</span>" + fx(p.rt0, 3) + " " + (p.radj >= 0 ? "+ " : "- ") + fx(Math.abs(p.radj * RPO()), 3) + " (" + REGNAME[p.reg] + (p.tier === 2 ? " 2부" : "") + " 보정)</div>" : "") + "</div>";
-  h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + '"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
+  h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f, d]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + " (" + d + ')"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
     '<div><h3 style="margin-bottom:8px">레이팅 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>레이팅</th><th>증감</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + fx(p.rt, 3) + "</td><td></td></tr>" +
       sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + rtAt(p, q.ovr).toFixed(3) + "</td><td>" + sgn(rtAt(p, q.ovr) - p.rt, 3) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
   if (SR(p)) {

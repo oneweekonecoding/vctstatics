@@ -24,7 +24,7 @@ function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a =
 function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 function createSim(data, cfg) {
-  cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
+  cfg = Object.assign({ seed: Date.now() % 1e9, difficulty: "basic", year: 2026, duelScale: 15, bigK: 0.04, tradeWindow: 4, killBonusScale: 0.72, tradeRate: 0.45,
     dayForm: true, streakBonus: 0.25, defBonus: 1.5, useCoach: true, measure: false, saveRate: 0.6, apK: 0.40, saveGap: 1, t0: 13, gapPre: 13, mapScale: 77,
     tactics: true, kSite: 0, kRot: 0, kUtil: 0, kPat: 0 }, cfg || {});
   /* tactics: site and agent-utility model (needs data.mapProfile); kSite: duel modifier per defender missing from the attacked
@@ -147,15 +147,19 @@ function createSim(data, cfg) {
   const COACH = new Map(((data.coaches && data.coaches.t1) || []).map(c => [c.team, c]).concat(((data.coaches && data.coaches.t2) || []).map(c => ["t2:" + c.t2n, c])));
 
   /* ---------- players ---------- */
+  const A0 = { aim: 50, fire: 50, frag: 50, surv: 50, entry: 50, util: 50, kast: 50, cons: 50, big: 50, flex: 50, exp: 50 };
   const PRIOR = { r: 0.97, acs: 196, kd: 0.98, kast: 71, adr: 129, kpr: 0.69, apr: 0.28, fkfd: 1.0, hs: 28 };
   function player(id, over) {
     const p = typeof id === "object" ? id : P.get(id); if (!p) throw new Error("unknown player " + id);
-    const A = p.A || { aim: 50, fire: 50, entry: 50, util: 50, cons: 50, exp: 50 };
+    const A = Object.assign({}, A0, p.A || {});
     const s = Object.assign({}, PRIOR, p.s || {});
     return Object.assign({ id: p.id, name: p.name, role: p.role, ovr: p.ovr, A, s, prof: p.prof || [], topag: p.topag || [], mapf: p.mapf || null }, over || {});
   }
-  /* mpPow: the duel strength used by the 1v1 engine */
-  const pow = p => 0.45 * p.ovr + 0.2 * p.A.aim + 0.12 * p.A.fire + 0.08 * p.A.entry + 0.07 * p.A.util + 0.08 * p.A.cons;
+  /* pow: the duel strength used by the 1v1 engine, 0.45 x OVR + the attributes (0-100) with weights cfg.powW
+     (tools/engine_cfg.json; the attribute part sums to 0.55). Attributes missing from a player count as 50. */
+  const POWW = cfg.powW || { aim: 0.2, fire: 0.12, entry: 0.08, util: 0.07, cons: 0.08 }, POWK = Object.keys(POWW);
+  const POWO = cfg.powO != null ? cfg.powO : 0.45;
+  const pow = p => POWO * p.ovr + POWK.reduce((t, k) => t + POWW[k] * (p.A[k] != null ? p.A[k] : 50), 0);
 
   /* agent comp: each player's best agent (by proficiency) without duplicates, trying to cover the 4 roles.
      fixed: player id -> agent index chosen by the user (kept as is; -1 or null means pick automatically).
@@ -179,7 +183,7 @@ function createSim(data, cfg) {
     if (typeof keyOrIds === "string") { const t = TEAMS.get(keyOrIds); if (!t) throw new Error("unknown team " + keyOrIds); ids = t.roster; name = t.name; key = t.key; region = t.region; }
     const pl = ids.slice(0, 5).map(id => player(id, opts.over && opts.over[typeof id === "object" ? id.id : id]));
     /* rosters with fewer than 5 players get a generic stand-in (OVR 68) so a map can still be played */
-    while (pl.length < 5) pl.push(player({ id: "standin" + pl.length + ":" + name, name: "Stand-in " + (pl.length + 1), role: "flex", ovr: 68, A: { aim: 45, fire: 45, entry: 45, util: 45, cons: 45, exp: 40 } }));
+    while (pl.length < 5) pl.push(player({ id: "standin" + pl.length + ":" + name, name: "Stand-in " + (pl.length + 1), role: "flex", ovr: 68, A: { aim: 45, fire: 45, frag: 45, surv: 45, entry: 45, util: 45, kast: 45, cons: 45, big: 45, flex: 45, exp: 40 } }));
     /* agent comp: automatic pick, then the user's choices for the team (opts.comp, player id -> agent index) and per map
        (opts.compMap[map]). Applied at the start of each map (applyComp). */
     const base = pickComp(pl, opts.comp || {}, opts.prio), compMap = {};
@@ -189,7 +193,7 @@ function createSim(data, cfg) {
     return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, compBase: base, compMap, tac: opts.tac || null, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
   }
 
-  function setAgent(p, ag) { p.ag = ag; p.agRole = AG[ag] ? AG[ag].role : p.role; p.agMod = ((p.prof[ag] || 50) - 60) / 12; }
+  function setAgent(p, ag) { p.ag = ag; p.agRole = AG[ag] ? AG[ag].role : p.role; const d = (p.prof[ag] || 50) - 60; p.agMod = (d < 0 ? d * (1.2 - (p.A.flex != null ? p.A.flex : 50) / 250) : d) / 12; }   /* flex: a wide agent pool loses less off his best agents */
   function applyComp(T, map) { const c = (T.compMap && T.compMap[map]) || T.compBase; if (c) T.pl.forEach(p => { if (c[p.id] != null) setAgent(p, c[p.id]); }); }
 
   /* ---------- team "form" for the day (upset model) ---------- */
@@ -209,6 +213,7 @@ function createSim(data, cfg) {
     opts = Object.assign({ map: "Ascent", startAtk: R() < 0.5 ? 0 : 1, form: null }, opts || {});
     applyComp(A, opts.map); applyComp(B, opts.map);
     const T = [A, B], box = [A.pl.map(newLine), B.pl.map(newLine)];
+    const intl = !!(A.region && B.region && A.region !== B.region);   /* teams of two regions: the big-stage attribute counts */
     const form = opts.form || (cfg.dayForm ? dayForm(A, B) : [0, 0]);
     const mapMod = [0, 1].map(i => ((T[i].mapProf[opts.map] != null ? T[i].mapProf[opts.map] : 55) - 55) / 12);
     /* per-map form from real per-map records: rating delta on this map x duel power per rating point (measure mode) */
@@ -285,11 +290,14 @@ function createSim(data, cfg) {
         const pa = T[atk].pl[ia], pd = T[def].pl[id];
         const lone = alive[atk].length === 1 && alive[def].length >= 2 ? 1 : alive[def].length === 1 && alive[atk].length >= 2 ? -1 : 0;
         const num = (alive[atk].length - alive[def].length) * (lone ? 0.6 : 1.8);
-        const comp = lone === 1 ? (pa.A.cons - 55) / 20 : lone === -1 ? -(pd.A.cons - 55) / 20 : 0;
+        /* one player left against 2+: his survival (deaths per round) and his level on the big stage carry the clutch */
+        const clu = q => ((q.A.surv != null ? q.A.surv : q.A.cons) + (q.A.big != null ? q.A.big : q.A.cons)) / 2;
+        const comp = lone === 1 ? (clu(pa) - 55) / 20 : lone === -1 ? -(clu(pd) - 55) / 20 : 0;
+        const bigT = intl ? ((pa.A.big != null ? pa.A.big : 50) - (pd.A.big != null ? pd.A.big : 50)) * cfg.bigK : 0;   /* international match */
         const entry = first ? (pa.A.entry - 50) * 0.05 + (pa.agRole === "duelist" ? 1.5 : 0) : 0;
         const x = cfg.measure && first
           ? Math.log(Math.max(0.3, pa.s.fkfd) / Math.max(0.3, pd.s.fkfd)) + (mod[atk] - mod[def] + (R() - 0.5) * 6) / cfg.duelScale   /* first duel: real FK/FD odds */
-          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + (plant ? ppM : preM) + num + comp + entry + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
+          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + (plant ? ppM : preM) + num + comp + entry + bigT + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
         const aWin = R() < 1 / (1 + Math.exp(-x)), kt = aWin ? atk : def, vt = 1 - kt, ki = aWin ? ia : id, vi = aWin ? id : ia;
         const enemiesAlive = alive[vt].length;
         alive[vt] = alive[vt].filter(i => i !== vi);

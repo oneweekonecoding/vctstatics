@@ -79,18 +79,52 @@ for pid, es in per.items():
 PRIOR = dict(r=0.97, acs=196, kd=0.98, kast=71, adr=129, kpr=0.69, apr=0.28, fkfd=1.0, hs=28)
 T2F = dict(r=0.70, acs=0.72, adr=0.72, kd=0.70, kpr=0.72, kast=0.75, fkfd=0.6, apr=0.95)   # t2_discount slopes
 def z(v, lo, hi): return max(0.0, min(1.0, (v - lo) / (hi - lo)))
-def attrs(s, maps, nev, intl):
-    return dict(aim=100 * (0.45 * z(s["hs"], 16, 40) + 0.35 * z(s["kpr"], 0.5, 0.92) + 0.2 * z(s["kd"], 0.7, 1.35)),
-                fire=100 * (0.55 * z(s["acs"], 140, 255) + 0.45 * z(s["adr"], 95, 165)),
-                entry=100 * (0.6 * z(s["fkfd"], 0.45, 1.8) + 0.4 * z(s["kpr"], 0.5, 0.92)),
-                util=100 * (0.65 * z(s["apr"], 0.1, 0.48) + 0.35 * z(s["kast"], 62, 80)),
-                cons=100 * (0.5 * z(s["kast"], 62, 80) + 0.5 * z(s["r"], 0.75, 1.25)),
+# Eleven attributes, 0-100. Each one is one real number of the player, placed on the spread of
+# tier-1 players with records: 0 and 100 are the tier-1 mean -/+ 2.2 SD (RANGE, measured below), so 50 is a typical
+# tier-1 player and only the rare extremes are cut:
+#   aim HS%, fire ADR, frag kills per round, surv deaths per round (fewer = higher), entry FK/FD, util assists per round,
+#   kast KAST, cons event-to-event rating swing (smaller = higher), big rating at international events against his own
+#   league events, flex how many agents he really plays (effective number), exp maps, events and international events.
+ATTR_KEYS = ["aim", "fire", "frag", "surv", "entry", "util", "kast", "cons", "big", "flex", "exp"]
+RANGE = {}
+def zr(k, v, inv=False):
+    lo, hi = RANGE[k]; x = z(v, lo, hi); return 1 - x if inv else x
+def attrs(s, maps, nev, intl, ex):
+    return dict(aim=100 * zr("hs", s["hs"]), fire=100 * zr("adr", s["adr"]), frag=100 * zr("kpr", s["kpr"]),
+                surv=100 * zr("dpr", s["kpr"] / max(0.3, s["kd"]), True), entry=100 * zr("fkfd", s["fkfd"]),
+                util=100 * zr("apr", s["apr"]), kast=100 * zr("kast", s["kast"]), cons=100 * zr("swing", ex["swing"], True),
+                big=100 * zr("big", ex["big"]), flex=100 * zr("flex", ex["flex"]),
                 exp=100 * min(1, 0.15 + 0.007 * maps + 0.05 * nev + 0.1 * intl))
-ROLEW = {"duelist": dict(aim=.22, fire=.28, entry=.25, util=.03, cons=.14, exp=.08),
-         "initiator": dict(aim=.16, fire=.16, entry=.10, util=.28, cons=.20, exp=.10),
-         "controller": dict(aim=.14, fire=.16, entry=.06, util=.30, cons=.22, exp=.12),
-         "sentinel": dict(aim=.20, fire=.22, entry=.10, util=.14, cons=.24, exp=.10),
-         "flex": dict(aim=.18, fire=.22, entry=.14, util=.18, cons=.18, exp=.10)}
+# players without records: the base pipeline's six estimates, spread over the eleven
+def attrs_est(A):
+    return dict(aim=A["aim"], fire=A["fire"], frag=round((A["aim"] + A["fire"]) / 2), surv=A["cons"], entry=A["entry"], util=A["util"],
+                kast=A["cons"], cons=A["cons"], big=A["cons"], flex=A["util"], exp=A["exp"])
+ROLEW = {"duelist": dict(aim=.10, fire=.14, frag=.16, surv=.06, entry=.20, util=.02, kast=.08, cons=.08, big=.04, flex=.04, exp=.08),
+         "initiator": dict(aim=.07, fire=.09, frag=.08, surv=.08, entry=.06, util=.22, kast=.14, cons=.10, big=.04, flex=.04, exp=.08),
+         "controller": dict(aim=.06, fire=.08, frag=.07, surv=.10, entry=.03, util=.20, kast=.16, cons=.12, big=.04, flex=.04, exp=.10),
+         "sentinel": dict(aim=.09, fire=.10, frag=.10, surv=.14, entry=.05, util=.10, kast=.12, cons=.12, big=.04, flex=.04, exp=.10),
+         "flex": dict(aim=.08, fire=.10, frag=.10, surv=.08, entry=.08, util=.12, kast=.12, cons=.10, big=.04, flex=.10, exp=.08)}
+INTL_EV = {"CHAMPS", "LON", "SANT"}
+def extra(recs):
+    """swing: map-weighted SD of event ratings (events with 5+ maps); big: international minus own-league rating in
+    2026 (tier-1 events); flex: exp(entropy) of map-weighted agent shares. Each is pulled toward the population value
+    in proportion to how little data there is (filled in after the population values are known)."""
+    ev = [(r["s"]["r"], r["s"]["maps"]) for r in recs if r["s"].get("maps", 0) >= 5 and r["s"].get("r") is not None]
+    sw = None
+    if len(ev) >= 2:
+        W = sum(m for _, m in ev); mu = sum(x * m for x, m in ev) / W; sw = ((sum(m * (x - mu) ** 2 for x, m in ev) / W), len(ev))
+    it = [(r["s"]["r"], r["s"]["maps"]) for r in recs if r["ev"] in INTL_EV]
+    dm = [(r["s"]["r"], r["s"]["maps"]) for r in recs if r["tier"] == 1 and r["ev"] not in INTL_EV and yr(r["ev"]) == 2026]
+    bg = None
+    if it and dm:
+        mi = sum(m for _, m in it); md = sum(m for _, m in dm)
+        bg = (sum(x * m for x, m in it) / mi - sum(x * m for x, m in dm) / md, mi)
+    ag = defaultdict(float)
+    for r in recs:
+        for a, pc in (r.get("ag") or []): ag[a] += r["s"].get("maps", 0) * pc / 100
+    T = sum(ag.values()); fl = None
+    if T > 0: fl = (math.exp(-sum(v / T * math.log(v / T) for v in ag.values() if v > 0)), T)
+    return dict(sw=sw, bg=bg, fl=fl)
 def yr(evc): return 2023 if evc == "Y23" else 2024 if evc.endswith("24") else 2025 if evc.endswith("25") else 2026
 def age_of(p):
     b = births.get(p["id"]) or (None if "@" in p["id"] else (births.get(p["name"]) or births.get(p["name"].lower())))
@@ -191,13 +225,39 @@ for p in players:
             adjusted += 1
         p["s_raw"] = s_raw; p["s"] = {k: round(v, 3) for k, v in s.items()}
         p["ctx"] = round(dev, 3) if n else None
-        A = attrs(p["s"], p["maps"], len(p.get("evs") or []), p.get("intl") or 0)
-        p["A"] = {k: round(v) for k, v in A.items()}
-    w = ROLEW[p["role"]]
-    p["_score"] = sum(p["A"][k] * w[k] for k in w)
-    p["potUp"], p["trend"] = pot_up(p, recs)
+        p["_ex"] = extra(recs)
+    elif p["id"] in BASEP and BASEP[p["id"]].get("A"):
+        p["A"] = attrs_est(BASEP[p["id"]]["A"])
     p["_ly"] = max([yr(r["ev"]) for r in recs]) if recs else 2026
 report["players_team_adjusted"] = adjusted
+# population values and ranges (tier-1 players with records), then the attributes
+meas = [p for p in players if "_ex" in p]; t1m = [p for p in meas if p["tier"] == 1]
+def wmean(xs): W = sum(w for _, w in xs); return sum(v * w for v, w in xs) / W
+SW0 = wmean([(p["_ex"]["sw"][0], 1) for p in t1m if p["_ex"]["sw"]]); BG0 = wmean([(p["_ex"]["bg"][0], 1) for p in t1m if p["_ex"]["bg"]])
+FL0 = wmean([(p["_ex"]["fl"][0], 1) for p in t1m if p["_ex"]["fl"]])
+for p in meas:
+    e = p["_ex"]; sw, bg, fl = e["sw"], e["bg"], e["fl"]
+    a = sw[1] / (sw[1] + 3) if sw else 0; swing = (a * math.sqrt(sw[0]) if sw else 0) + (1 - a) * math.sqrt(SW0)
+    a = bg[1] / (bg[1] + 15) if bg else 0; big = (a * bg[0] if bg else 0) + (1 - a) * BG0
+    a = fl[1] / (fl[1] + 10) if fl else 0; flx = (a * fl[0] if fl else 0) + (1 - a) * FL0
+    p["_ex"] = dict(swing=swing, big=big, flex=flx)
+def pct(xs, q): xs = sorted(xs); return xs[min(len(xs) - 1, max(0, int(q * (len(xs) - 1) + 0.5)))]
+vals = dict(hs=[p["s"]["hs"] for p in t1m], adr=[p["s"]["adr"] for p in t1m], kpr=[p["s"]["kpr"] for p in t1m],
+            dpr=[p["s"]["kpr"] / max(0.3, p["s"]["kd"]) for p in t1m], fkfd=[p["s"]["fkfd"] for p in t1m], apr=[p["s"]["apr"] for p in t1m],
+            kast=[p["s"]["kast"] for p in t1m], swing=[p["_ex"]["swing"] for p in t1m], big=[p["_ex"]["big"] for p in t1m], flex=[p["_ex"]["flex"] for p in t1m])
+for k, xs in vals.items():
+    m = sum(xs) / len(xs); sdv = (sum((x - m) ** 2 for x in xs) / len(xs)) ** 0.5
+    c = BG0 if k == "big" else m                     # no international data = 50
+    RANGE[k] = (c - 2.2 * sdv, c + 2.2 * sdv)
+report["attr_ranges"] = {k: [round(a, 4), round(b, 4)] for k, (a, b) in RANGE.items()}
+report["attr_population"] = dict(swing_var=round(SW0, 5), big=round(BG0, 4), flex=round(FL0, 3))
+for p in meas:
+    A = attrs(p["s"], p["maps"], len(p.get("evs") or []), p.get("intl") or 0, p.pop("_ex"))
+    p["A"] = {k: round(v) for k, v in A.items()}
+for p in players:
+    w = ROLEW[p["role"]]
+    p["_score"] = sum(p["A"][k] * w[k] for k in w)
+    p["potUp"], p["trend"] = pot_up(p, raw.get(p["id"]) or [])
 t1 = [p["_score"] for p in players if p["tier"] == 1 and not p["est"]]
 mu = sum(t1) / len(t1); sd = (sum((x - mu) ** 2 for x in t1) / len(t1)) ** 0.5
 # keep the original OVR scale: tier-1 measured players get the same mean and SD as in the base pipeline
@@ -256,7 +316,9 @@ if rmap > 0:
         p.setdefault("mapf", {})[m] = round(rmap * v * w / (w + 300), 3)
     withmap = sum(1 for p in players if p.get("mapf"))
 report["players_with_map_factors"] = withmap
-pw = lambda p: 0.45 * p["ovr"] + 0.2 * p["A"]["aim"] + 0.12 * p["A"]["fire"] + 0.08 * p["A"]["entry"] + 0.07 * p["A"]["util"] + 0.08 * p["A"]["cons"]
+POW_W = json.load(open(os.path.join(ROOT, "tools", "engine_cfg.json")))["powW"]   # same weights as the engine's pow()
+POW_O = json.load(open(os.path.join(ROOT, "tools", "engine_cfg.json"))).get("powO", 0.45)
+pw = lambda p: POW_O * p["ovr"] + sum(w * p["A"][k] for k, w in POW_W.items())
 t1 = [p for p in players if p["tier"] == 1 and not p["est"]]
 _, ppr = lfit([(p["s"]["r"], pw(p), 1) for p in t1])
 report["t2_conversion"] = {**{k: [round(a, 4), round(b, 4)] for k, (a, b) in T2C.items()}, "stayers": [round(STAY[0], 4), round(STAY[1], 4)], "pow_per_rating": round(ppr, 2)}

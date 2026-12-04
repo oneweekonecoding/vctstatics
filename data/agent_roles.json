@@ -1,23 +1,96 @@
 {
-  "_note": "Composition roles from the namu.wiki page '발로란트/요원' (revision 2026-11-21 18:57:38, PDF supplied by the user). Sections used: 3 (role descriptions, 1st/2nd line duelists, main/sub controllers), 4 (a good comp needs info, space and entry; 3+ agents of one role breaks the balance; one agent holding several jobs is fragile; every comp has a controller), 4.1 (sub-classes per role) and 5 (current pro meta since patch 11.08: Yoru, Omen, Viper). Weights are this site's reading of those sections: 1 = the page names the agent for that job, 0.5 or less = partial (middle column of the 4.1 table, or a side remark).",
-  "source": "namu.wiki 발로란트/요원 (2026-11-21)",
-  "sub": {
-    "Neon": "1선", "Raze": "1선", "Jett": "1선", "Waylay": "1선",
-    "Hush": "1/2선", "Yoru": "1/2선",
-    "Reyna": "2선", "Iso": "2선", "Phoenix": "2선",
-    "Sova": "정보", "Fade": "정보",
-    "Gekko": "정보/압박", "Skye": "정보/압박",
-    "Breach": "압박", "Kayo": "압박", "Tejo": "압박",
-    "Cypher": "정보", "Killjoy": "정보",
-    "Veto": "정보/차단", "Chamber": "정보/차단",
-    "Vyse": "차단", "Deadlock": "차단", "Sage": "차단",
-    "Miks": "메인 연막", "Brimstone": "메인 연막", "Astra": "메인 연막", "Omen": "메인 연막", "Clove": "메인 연막",
-    "Viper": "서브 연막", "Harbor": "서브 연막"
-  },
-  "info": { "Sova": 1, "Fade": 1, "Gekko": 0.5, "Skye": 0.5, "Cypher": 1, "Killjoy": 1, "Veto": 0.5, "Chamber": 0.5, "Yoru": 0.5 },
-  "space": { "Breach": 0.2, "Kayo": 0.2, "Tejo": 0.2, "Gekko": 0.1, "Skye": 0.1, "Vyse": 0.2, "Deadlock": 0.2, "Sage": 0.2, "Veto": 0.1, "Chamber": 0.1, "Viper": 0.2, "Harbor": 0.2 },
-  "entry": { "Neon": 1, "Raze": 1, "Jett": 1, "Waylay": 1, "Hush": 1, "Yoru": 1, "Reyna": 0.6, "Iso": 0.6, "Phoenix": 0.6, "Breach": 0.5, "Kayo": 0.5, "Clove": 0.4, "Omen": 0.2, "Harbor": 0.2 },
-  "mainSmoke": ["Miks", "Brimstone", "Astra", "Omen", "Clove"],
-  "subSmoke": ["Viper", "Harbor"],
-  "patchMeta": { "since": "11.08", "agents": ["Yoru", "Omen", "Viper"] }
+ "_note": "Composition roles from the namu.wiki page '발로란트/요원' (revision 2026-11-21 18:57:38, PDF supplied by the user). Sections used: 3 (role descriptions, 1st/2nd line duelists, main/sub controllers), 4 (a good comp needs info, space and entry; 3+ agents of one role breaks the balance; one agent holding several jobs is fragile; every comp has a controller), 4.1 (sub-classes per role) and 5 (current pro meta since patch 11.08: Yoru, Omen, Viper). Weights are this site's reading of those sections: 1 = the page names the agent for that job, 0.5 or less = partial (middle column of the 4.1 table, or a side remark). Hush is set to 1st line by the user (the page lists Hush with Yoru between the two lines). A comp with one duelist must use a 1st-line duelist (user rule).",
+ "source": "namu.wiki 발로란트/요원 (2026-11-21)",
+ "sub": {
+  "Neon": "1선",
+  "Raze": "1선",
+  "Jett": "1선",
+  "Waylay": "1선",
+  "Hush": "1선",
+  "Yoru": "1/2선",
+  "Reyna": "2선",
+  "Iso": "2선",
+  "Phoenix": "2선",
+  "Sova": "정보",
+  "Fade": "정보",
+  "Gekko": "정보/압박",
+  "Skye": "정보/압박",
+  "Breach": "압박",
+  "Kayo": "압박",
+  "Tejo": "압박",
+  "Cypher": "정보",
+  "Killjoy": "정보",
+  "Veto": "정보/차단",
+  "Chamber": "정보/차단",
+  "Vyse": "차단",
+  "Deadlock": "차단",
+  "Sage": "차단",
+  "Miks": "메인 연막",
+  "Brimstone": "메인 연막",
+  "Astra": "메인 연막",
+  "Omen": "메인 연막",
+  "Clove": "메인 연막",
+  "Viper": "서브 연막",
+  "Harbor": "서브 연막"
+ },
+ "info": {
+  "Sova": 1,
+  "Fade": 1,
+  "Gekko": 0.5,
+  "Skye": 0.5,
+  "Cypher": 1,
+  "Killjoy": 1,
+  "Veto": 0.5,
+  "Chamber": 0.5,
+  "Yoru": 0.5
+ },
+ "space": {
+  "Breach": 0.2,
+  "Kayo": 0.2,
+  "Tejo": 0.2,
+  "Gekko": 0.1,
+  "Skye": 0.1,
+  "Vyse": 0.2,
+  "Deadlock": 0.2,
+  "Sage": 0.2,
+  "Veto": 0.1,
+  "Chamber": 0.1,
+  "Viper": 0.2,
+  "Harbor": 0.2
+ },
+ "entry": {
+  "Neon": 1,
+  "Raze": 1,
+  "Jett": 1,
+  "Waylay": 1,
+  "Hush": 1,
+  "Yoru": 1,
+  "Reyna": 0.6,
+  "Iso": 0.6,
+  "Phoenix": 0.6,
+  "Breach": 0.5,
+  "Kayo": 0.5,
+  "Clove": 0.4,
+  "Omen": 0.2,
+  "Harbor": 0.2
+ },
+ "mainSmoke": [
+  "Miks",
+  "Brimstone",
+  "Astra",
+  "Omen",
+  "Clove"
+ ],
+ "subSmoke": [
+  "Viper",
+  "Harbor"
+ ],
+ "patchMeta": {
+  "since": "11.08",
+  "agents": [
+   "Yoru",
+   "Omen",
+   "Viper"
+  ]
+ }
 }
