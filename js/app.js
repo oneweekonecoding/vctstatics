@@ -11,7 +11,7 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
 const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 105, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, pickInv: 2, csFit: [-5.5, 95.8, 24.1], year: BASE_YEAR };   // same as tools/engine_cfg.json
+const ENGINE_CFG = { duelScale: 105, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], year: BASE_YEAR };   // same as tools/engine_cfg.json
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };
@@ -150,6 +150,7 @@ function initUI() {
   ["db-q", "db-tier", "db-region", "db-role", "db-status", "db-real"].forEach(id => $(id).addEventListener("input", renderDB));
   $("c-map").onchange = e => { compView = e.target.value; renderComp(); };
   $("c-reset").onclick = () => { const a = AGS.get(curKey); if (!a) return; delete a[compView]; if (!Object.keys(a).length) AGS.delete(curKey); saveEdits(); renderComp(); renderTeamList(); $("e-reset").disabled = !isEdited(curKey); };
+  $("e-cmp").onclick = () => openCompare(rosterOf(curKey).filter(Boolean));
   $("e-reset").onclick = () => { if (!curKey) return; resetTeam(curKey); note(teamName(curKey) + "의 로스터, 요원 조합, 전술 설정을 원래대로 되돌렸습니다. 이 팀에서 데려온 선수와 다른 팀으로 보낸 선수도 원래 팀으로 돌아갑니다."); refreshAll(); };
   $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터, 요원 조합, 전술 설정을 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); AGS = new Map(); TACS = new Map(); saveEdits(); rebuildHolder(); refreshAll(); };
   $("t-share").onclick = shareLink;
@@ -173,6 +174,7 @@ function initUI() {
   $("modal-x").onclick = closeModal; $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   document.addEventListener("click", e => {
+    const cm = e.target.closest("[data-cmp]"); if (cm) { openCompare(cm.dataset.cmp ? cm.dataset.cmp.split(",") : null); return; }
     const add = e.target.closest("[data-add]"); if (add) { addPlayer(add.dataset.add); return; }
     const rm = e.target.closest("[data-rm]"); if (rm) { removeSlot(+rm.dataset.rm); return; }
     const tk = e.target.closest("[data-team]"); if (tk) { selectTeam(tk.dataset.team); return; }
@@ -978,6 +980,66 @@ async function recommend() {
     $("s-msg").textContent = r.map + "에 " + KN[k] + " 최적 조합을 적용했습니다." + (sw ? " 시뮬레이션 옵션을 요원 조합 + 사이트 모두 지정으로 바꿨습니다." : "");
   });
 }
+/* ------------------------------------------------------------------ player comparison (hexagon)
+   Up to 5 players. Three views: the six 0-100 attributes; six real stats; the same six from the last scrim. Stats are
+   placed as percentiles among tier-1 players with real records, so every axis runs 0 to 100. */
+let CMP = [], CMPMODE = "attr", LASTSCRIM = null, CMPREF = null;
+const CMP_ATTR = [["조준", "aim"], ["화력", "fire"], ["진입", "entry"], ["유틸", "util"], ["꾸준함", "cons"], ["경험", "exp"]];
+const CMP_STAT = [["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 0], ["FK/FD", "fkfd", 2], ["APR", "apr", 2], ["HS%", "hs", 0]];
+function cmpRef() {
+  if (!CMPREF) { CMPREF = {}; const t1 = [...P.values()].filter(p => p.tier === 1 && SR(p)); CMP_STAT.forEach(([, k]) => { CMPREF[k] = t1.map(p => SR(p)[k]).filter(v => v != null).sort((a, b) => a - b); }); }
+  return CMPREF;
+}
+const pctOf = (v, arr) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m + 1; else hi = m; } return Math.round(100 * lo / arr.length); };
+function scrimStat(id) {
+  if (!LASTSCRIM) return null; const t = LASTSCRIM.TT.findIndex(T => T.pl.some(p => p.id === id)); if (t < 0) return null;
+  const x = LASTSCRIM.D.total(t, id); if (!x) return null; const L = x.L;
+  return { acs: L.acs, kd: L.kd, kast: L.kastPct, fkfd: (L.fk + 0.5) / (L.fd + 0.5), apr: L.apr, hs: L.hsPct, n: x.n };
+}
+function cmpVals(id) {
+  const p = P.get(id);
+  if (CMPMODE === "attr") return CMP_ATTR.map(([n, k]) => ({ n, v: p.A[k], raw: String(p.A[k]) }));
+  const st = CMPMODE === "real" ? SR(p) : scrimStat(id); if (!st) return null; const R = cmpRef();
+  return CMP_STAT.map(([n, k, d]) => ({ n, v: pctOf(st[k], R[k]), raw: fx(st[k], d) + (k === "kast" || k === "hs" ? "%" : "") }));
+}
+function openCompare(ids) {
+  if (ids) CMP = [...new Set(ids.filter(id => P.has(id)))].slice(0, 5);
+  if (CMPMODE === "scrim" && !LASTSCRIM) CMPMODE = "attr";
+  const axes = (CMPMODE === "attr" ? CMP_ATTR : CMP_STAT).map(a => a[0]), data = CMP.map((id, i) => ({ id, i, p: P.get(id), vals: cmpVals(id) }));
+  let h = '<h2>선수 비교</h2><div class="row wrap gap" style="margin:8px 0">' +
+    '<div class="chips">' + [["attr", "능력치 (0~100)"], ["real", "실제 기록 (1부 백분위)"], ["scrim", "최근 스크림 (1부 백분위)"]].map(([k, n]) => '<button class="small' + (CMPMODE === k ? " primary" : "") + '" data-cmode="' + k + '"' + (k === "scrim" && !LASTSCRIM ? " disabled" : "") + ">" + n + "</button>").join("") + "</div>" +
+    '<input id="cmp-q" type="search" placeholder="선수 추가 (닉네임)" style="min-width:180px"' + (CMP.length >= 5 ? " disabled" : "") + "></div>" +
+    '<div id="cmp-sug" class="chips"></div>' +
+    '<div class="chips" style="margin:6px 0">' + data.map(d => '<span class="pchip on" style="border-color:' + SERIES[d.i] + '"><i class="dot" style="background:' + SERIES[d.i] + '"></i>' + esc(d.p.name) + ' <button class="ghost small" data-cmprm="' + esc(d.id) + '">x</button></span>').join("") + "</div>";
+  h += data.length ? '<div class="cmpgrid"><div id="cmp-radar" class="viz"></div><div class="scroll"><table class="data compact"><thead><tr><th class="l">지표</th>' + data.map(d => '<th style="color:' + SERIES[d.i] + '">' + esc(d.p.name) + "</th>").join("") + "</tr></thead><tbody>" +
+    axes.map((a, k) => { const vs = data.map(d => d.vals ? d.vals[k].v : null), best = Math.max(...vs.filter(v => v != null));
+      return '<tr><td class="l">' + a + "</td>" + data.map(d => !d.vals ? "<td>-</td>" : "<td" + (d.vals[k].v === best && data.length > 1 ? ' style="font-weight:700"' : "") + ">" + d.vals[k].raw + (CMPMODE === "attr" ? "" : ' <span class="muted">' + d.vals[k].v + "</span>") + "</td>").join("") + "</tr>"; }).join("") +
+    '<tr><td class="l">합계</td>' + data.map(d => "<td>" + (d.vals ? d.vals.reduce((t, x) => t + x.v, 0) : "-") + "</td>").join("") + "</tr></tbody></table>" +
+    '<div class="muted small">' + (CMPMODE === "attr" ? "능력치는 실제 기록에서 계산한 0~100 점수" : "작은 숫자는 1부 실제 기록 선수 중 백분위(높을수록 좋음)" + (CMPMODE === "scrim" ? ". 최근 스크림에 없던 선수는 비어 있습니다" : "")) + "</div></div></div>"
+    : '<p class="muted">비교할 선수를 추가하세요.</p>';
+  $("modal-body").innerHTML = h; $("modal").hidden = false;
+  if (data.length) radarChart($("cmp-radar"), axes, data.filter(d => d.vals).map(d => ({ name: d.p.name, color: SERIES[d.i], vals: d.vals })));
+  $("modal-body").querySelectorAll("[data-cmode]").forEach(b => b.onclick = () => { CMPMODE = b.dataset.cmode; openCompare(); });
+  $("modal-body").querySelectorAll("[data-cmprm]").forEach(b => b.onclick = e => { e.stopPropagation(); CMP = CMP.filter(x => x !== b.dataset.cmprm); openCompare(); });
+  const q = $("cmp-q"); q.oninput = () => {
+    const t = q.value.trim().toLowerCase(); if (!t) { $("cmp-sug").innerHTML = ""; return; }
+    const hits = [...P.values()].filter(p => !CMP.includes(p.id) && p.name.toLowerCase().includes(t)).sort((a, b) => (b.tier === 1) - (a.tier === 1) || b.rt - a.rt).slice(0, 8);
+    $("cmp-sug").innerHTML = hits.map(p => '<button class="small" data-cmpadd="' + esc(p.id) + '">' + esc(p.name) + ' <span class="muted">' + esc(p.team || "") + "</span></button>").join("");
+    $("cmp-sug").querySelectorAll("[data-cmpadd]").forEach(b => b.onclick = e => { e.stopPropagation(); CMP.push(b.dataset.cmpadd); openCompare(); setTimeout(() => $("cmp-q") && $("cmp-q").focus(), 0); });
+  };
+}
+function radarChart(el, axes, series) {
+  const W = Math.max(300, Math.min(440, el.clientWidth || 400)), H = W, cx = W / 2, cy = H / 2 + 4, R = W / 2 - 58, n = axes.length;
+  const pt = (k, v) => { const a = -Math.PI / 2 + 2 * Math.PI * k / n; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="선수 비교 육각형">';
+  [20, 40, 60, 80, 100].forEach(v => { s += '<polygon fill="none" stroke="var(--grid)" points="' + axes.map((_, k) => pt(k, v).join(",")).join(" ") + '"/>'; });
+  axes.forEach((a, k) => { const [x, y] = pt(k, 100), [lx, ly] = pt(k, 118); s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '" stroke="var(--grid)"/><text x="' + lx + '" y="' + (ly + 4) + '" text-anchor="middle" style="font-size:12px;fill:var(--text-primary)">' + esc(a) + "</text>"; });
+  [50, 100].forEach(v => { const [x, y] = pt(0, v); s += '<text x="' + (x + 4) + '" y="' + (y + 10) + '">' + v + "</text>"; });
+  series.forEach(se => { s += '<polygon fill="' + se.color + '" fill-opacity="0.14" stroke="' + se.color + '" stroke-width="2" stroke-linejoin="round" points="' + se.vals.map((x, k) => pt(k, Math.max(0, Math.min(100, x.v))).join(",")).join(" ") + '"/>'; });
+  series.forEach(se => se.vals.forEach((x, k) => { const [px, py] = pt(k, Math.max(0, Math.min(100, x.v)));
+    s += '<circle cx="' + px + '" cy="' + py + '" r="3.5" fill="' + se.color + '" stroke="var(--surface-1)" stroke-width="1.5"/><circle class="hit" cx="' + px + '" cy="' + py + '" r="9" data-tip="' + esc(se.name + " " + axes[k] + ": " + x.raw + (x.raw !== String(x.v) ? " (백분위 " + x.v + ")" : "")) + '"/>'; }));
+  el.innerHTML = s + '</svg><div class="legend">' + series.map(se => '<span><i style="background:' + se.color + '"></i>' + esc(se.name) + "</span>").join("") + "</div>";
+}
 /* ------------------------------------------------------------------ scrim detail stats
    newDetail: per team t, per grouping (map, opponent) and player, the summed box line and the number of maps; per player
    every map's ACS, K/D, rating and ADR for the spread. renderDetail: a player x map (or opponent) table for one chosen
@@ -1001,10 +1063,10 @@ const DMET = [
   ["k", "킬 (맵당)", (L, n) => L.k / n, 1], ["d", "데스 (맵당)", (L, n) => L.d / n, 1], ["mk3", "3킬+ (맵당)", (L, n) => (L.mk[3] + L.mk[4] + L.mk[5]) / n, 2], ["cl", "클러치 승 (맵당)", (L, n) => L.clutchW / n, 2], ["r", "레이팅", L => L.rating, 2]];
 const qtl = (a, q) => { const b = a.slice().sort((x, y) => x - y), i = (b.length - 1) * q, lo = Math.floor(i); return b.length ? b[lo] + (b[Math.min(b.length - 1, lo + 1)] - b[lo]) * (i - lo) : 0; };
 function renderDetail(el, D, TT, dims) {
-  const st = { m: "acs", dim: "map" };
+  const st = { m: "acs", dim: "map" }; LASTSCRIM = { D, TT };
   const draw = () => {
     const met = DMET.find(x => x[0] === st.m), groups = dims[st.dim].length > 1 ? dims[st.dim] : [], f = (L, n) => met[2](L, n), fmt = v => fx(v, met[3]) + (met[4] || "");
-    let h = '<div class="card"><div class="card-h"><h3>세부 지표</h3><div class="row gap"><label>지표 <select data-dm>' + DMET.map(x => '<option value="' + x[0] + '"' + (x[0] === st.m ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></label>" +
+    let h = '<div class="card"><div class="card-h"><h3>세부 지표</h3><div class="row gap"><button class="small" data-cmp="' + esc(TT[0].pl.filter(p => P.has(p.id)).map(p => p.id).join(",")) + '">선수 비교</button><label>지표 <select data-dm>' + DMET.map(x => '<option value="' + x[0] + '"' + (x[0] === st.m ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></label>" +
       (dims.opp ? '<label>열 <select data-dd><option value="map"' + (st.dim === "map" ? " selected" : "") + '>맵별</option><option value="opp"' + (st.dim === "opp" ? " selected" : "") + ">상대별</option></select></label>" : "") + "</div></div>";
     TT.forEach((T, t) => {
       h += '<div class="scroll"><table class="data compact dmat"><thead><tr><th class="l">' + esc(T.name) + "</th><th>전체</th>" + groups.map(g => "<th>" + esc(g.length > 10 ? g.slice(0, 9) + "." : g) + "</th>").join("") + "</tr></thead><tbody>" +
@@ -1123,7 +1185,7 @@ async function openPlayer(id) {
   if (p.mapf) h += '<h3 style="margin-top:14px">맵별 레이팅 차이 <span class="muted">(전체 대비, 표본 적으면 0 쪽으로)</span></h3><div class="kv">' + DATA.maps.pool.map(m => "<div><span>" + m + "</span>" + (p.mapf[m] != null ? (p.mapf[m] >= 0 ? "+" : "") + fx(p.mapf[m], 3) : "-") + "</div>").join("") + "</div>";
   h += '<h3 style="margin-top:14px">경력 <span class="muted">(vlr.gg 선수 페이지, Liquipedia와 교차 확인)</span></h3><div id="pm-car" class="muted">불러오는 중...</div>';
   h += '<h3 style="margin-top:14px">대회별 레이팅 <span class="muted">(vlr.gg 대회 기록, 2023~2026 VCT와 Challengers)</span></h3><div id="pm-chart" class="viz"></div><div id="pm-ev" class="scroll muted">불러오는 중...</div>';
-  h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + "</button></div>";
+  h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + '</button><button data-cmp="' + esc([...new Set(CMP.concat(id))].slice(-5).join(",")) + '">비교에 추가</button></div>';
   $("modal-body").innerHTML = h; $("modal").hidden = false;
   try {
     if (!CAR) { const [c, e] = await Promise.all([fetch("data/careers.json").then(r => r.json()), fetch("data/events.json").then(r => r.json())]); CAR = { c, e }; }

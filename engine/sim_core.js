@@ -387,16 +387,19 @@ function createSim(data, cfg) {
     const grp = p.tier === 2 || p.status === "T2" ? "t2" : p.status === "FA" ? "fa" : "t1";
     const raw = p.potUp != null ? p.potUp : (grp === "t2" ? 5 : 4), perf = p.s ? Math.max(-3, Math.min(grp === "t1" ? 8 : 5, (p.s.r - 1.0) * 45)) : 0;
     const mul = grp === "t1" ? 1 : 0.75, cap = grp === "t2" ? 14 : grp === "fa" ? 11 : 99, b = p.ovr;
-    const up = Math.max(0, Math.min(cap, Math.round((raw + perf) * mul * (b >= 82 ? 0.45 : b >= 76 ? 0.75 : 1))));
-    return Math.min(grp === "t1" ? 95 : grp === "fa" ? 89 : 85, b + up);
+    /* young players always keep some room to grow (by age, scaled by ageK), even after a flat season */
+    const K = cfg.ageK || 1, a0 = ageOf(p), floor = K * (a0 <= 20 ? 4 : a0 <= 22 ? 3 : a0 <= 24 ? 1.5 : 0);
+    const up = Math.max(floor, Math.min(cap * K, Math.round((raw + perf) * mul * (b >= 82 ? 0.45 : b >= 76 ? 0.75 : 1) * K)));
+    return Math.min(105, Math.max(Math.min((grp === "t1" ? 99 : grp === "fa" ? 89 : 85) + 4 * (K - 1), b + up), b + floor));
   }
   function projectPlayer(id, years) {
     const p = typeof id === "object" ? id : P.get(id); let ovr = p.ovr, age = ageOf(p); const pot = potential(p), path = [];
     for (let y = 1; y <= (years || 1); y++) {
       age++;
-      const grow = age <= 21 ? 4 : age <= 23 ? 3 : age <= 25 ? 2 : age <= 27 ? 1 : 0;
-      const decline = age <= 24 ? 0 : age <= 26 ? 0.15 : age <= 28 ? 0.6 : age <= 30 ? 1.3 : 2.0;   /* expected value of agePass */
-      ovr = Math.max(40, Math.min(99, ovr + Math.min(grow, Math.max(0, pot - ovr)) - decline));
+      /* cfg.ageK scales growth, decline and the ceiling allowance together (1 = the original curve) */
+      const K = cfg.ageK || 1, grow = K * (age <= 21 ? 4 : age <= 23 ? 3 : age <= 25 ? 2 : age <= 27 ? 1 : 0);
+      const decline = K * (age <= 24 ? 0 : age <= 26 ? 0.15 : age <= 28 ? 0.6 : age <= 30 ? 1.3 : 2.0);   /* expected value of agePass */
+      ovr = Math.max(35, Math.min(105, ovr + Math.min(grow, Math.max(0, pot - ovr)) - decline));   /* same range as build_regions.py */
       path.push({ year: cfg.year + y, age, ovr: Math.round(ovr * 10) / 10 });
     }
     return { id: p.id, name: p.name, now: p.ovr, pot, path };
