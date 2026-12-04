@@ -191,4 +191,9 @@ td.neg { color: var(--bad, #ff6b6b); font-weight: 600; }
 .tile .v .grade { font-size: 15px; line-height: 24px; min-width: 28px; }
 tr.teamrow td { border-top: 2px solid var(--line); font-weight: 600; }
 .rec .newag { text-decoration: underline dotted var(--series-4); text-underline-offset: 3px; }
-table.data.rec td.l, table.data.rec th.l { white-space: normal; min-width: 150px; }
+table.data.rec td.l:not(:first-child) { white-space: normal; min-width: 200px; }
+table.data.rec td:first-child { width: 70px; }
+table.data.rec .pa, table.data.rec .shape { white-space: nowrap; }
+.rec .shape { font-weight: 700; margin-bottom: 2px; }
+.rec .pa { line-height: 1.55; }
+.rec .pa .pos { display: inline-block; min-width: 30px; font-size: 11px; color: var(--text-secondary); border: 1px solid var(--line); border-radius: 4px; text-align: center; }
