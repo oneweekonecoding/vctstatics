@@ -319,7 +319,9 @@ function createSim(data, cfg) {
         const chipMean = Math.max(8, p.s.adr - p.s.kpr * 135 - p.s.apr * 40);
         const dmg = Math.round(k * (120 + R() * 30) + a * (30 + R() * 30) + chipMean * (0.3 + R() * 1.4));
         L.dmg += dmg; L.cs += dmg + MKB[Math.min(5, k)] + (a && !k ? 25 * a : 0) + csOff(p); L.rounds++; L.mk[Math.min(5, k)]++;
-        if (survived || kastF[tm][i]) L.kast++;
+        let kf = survived || kastF[tm][i]; const ko = kastOff(p) / 100;
+        if (ko) { const base = Math.min(0.97, Math.max(0.3, p.s.kast / 100 - ko)); if (!kf && ko > 0 && R() < ko / (1 - base)) kf = 1; else if (kf && ko < 0 && R() < -ko / base) kf = 0; }
+        if (kf) L.kast++;
       }));
       score[winner]++; streak[winner] = Math.max(0, streak[winner]) + 1; streak[1 - winner] = 0;
       cash[winner] += 3000 + alive[winner].length * 0; lossN[winner] = 0; lossN[1 - winner] = Math.min(3, lossN[1 - winner] + 1);
@@ -337,6 +339,11 @@ function createSim(data, cfg) {
      simulated players. A player whose real ACS minus ADR is above that line (multi-kills, opening kills worth more) gets the
      difference added each round, so his ACS keeps his real gap to his ADR. */
   function csOff(p) { const C = cfg.csFit, s = p.s; if (!C || !s || s.acs == null) return 0; if (p._cso == null) p._cso = s.acs - s.adr - (C[0] + C[1] * s.kpr + C[2] * s.apr); return p._cso; }
+  /* cfg.kastFit [c0, c1, c2, c3]: the engine's own KAST (%) fitted as c0 + c1 KPR + c2 APR + c3 deaths per round over
+     simulated players (tools/fit_kast.js). A player's real KAST minus that line is his gap (trades, survival habits the
+     duel model does not carry): each round a missing KAST is credited, or a credited one dropped, with the probability
+     that moves his rate by that gap. */
+  function kastOff(p) { const C = cfg.kastFit, s = p.s; if (!C || !s || s.kast == null) return 0; if (p._ko == null) p._ko = s.kast - (C[0] + C[1] * s.kpr + C[2] * s.apr + C[3] * s.kpr / Math.max(0.3, s.kd)); return p._ko; }
   function finishLine(L) {
     const r = Math.max(1, L.rounds);
     const o = Object.assign({}, L, { acs: Math.round(L.cs / r), adr: Math.round(L.dmg / r), kpr: +(L.k / r).toFixed(3), apr: +(L.a / r).toFixed(3), kd: +(L.d ? L.k / L.d : L.k).toFixed(2),

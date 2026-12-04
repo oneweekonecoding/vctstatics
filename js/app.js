@@ -11,7 +11,7 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
 const frame = () => new Promise(r => setTimeout(r, 0));
 const BASE_YEAR = 2026, LEAGUE_RUNS = 20000, STORE = "vctsim.edits.v2";
 /* measurement settings: no day-form upsets, no streak momentum, no coach bonus; duel scale and real-record rules from tools/calibrate.js */
-const ENGINE_CFG = { duelScale: 130, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], bigK: 0.04, powO: 0.75, powW: {"aim": 0.031, "frag": 0.165, "fire": 0.026, "surv": 0.017, "entry": 0.025, "util": 0.017, "kast": 0.013, "cons": 0.034, "big": 0.014, "flex": 0}, year: BASE_YEAR };   // same as tools/engine_cfg.json
+const ENGINE_CFG = { duelScale: 130, measure: true, dayForm: false, streakBonus: 0, useCoach: false, kSite: 22, kRot: 1.5, kUtil: 1.5, kPat: 3, ageK: 2, pickInv: 2, csFit: [-5.5, 95.8, 24.1], bigK: 0.04, kastFit: [77.06,  6.08,  22.28,  -22.35], powO: 0.75, powW: {"aim": 0.031, "frag": 0.165, "fire": 0.026, "surv": 0.017, "entry": 0.025, "util": 0.017, "kast": 0.013, "cons": 0.034, "big": 0.014, "flex": 0}, year: BASE_YEAR };   // same as tools/engine_cfg.json
 const REGION = { AM: "아메리카스", EM: "EMEA", PA: "퍼시픽", CN: "중국" };
 const ROLE = { duelist: "타격대", initiator: "척후대", controller: "전략가", sentinel: "감시자", flex: "플렉스" };
 const STATUS = { VCT: "VCT", T2: "Challengers", FA: "FA" };
@@ -199,15 +199,19 @@ function fillTeamSelects() {
   const h = LEAGUES.map(L => '<optgroup label="' + esc(L.name) + '">' + L.keys.map(k => '<option value="' + esc(k) + '">' + esc(teamName(k)) + (isEdited(k) ? " (수정)" : "") + "</option>").join("") + "</optgroup>").join("");
   ["m-a", "m-b"].forEach(id => { const v = $(id).value; $(id).innerHTML = h; if (v) $(id).value = v; });
 }
-/* per-player role for the recommendation: the target team's players, each "any" or one of the four roles */
+/* per-player role and agent for the recommendation: the target team's players, each "any", one of the four roles, or one
+   agent (the agent list is in the player's pick order; a fixed agent wins over a fixed role) */
 function renderRoleFix() {
   const box = $("m-rroles"); if (!box || !DATA) return;
   const key = [$("m-a").value, $("m-b").value][+$("m-rteam").value], ids = rosterOf(key).filter(Boolean);
   const RO = ["duelist", "initiator", "controller", "sentinel"], RK = { duelist: "타격대", initiator: "척후대", controller: "연막", sentinel: "감시자" };
-  box.innerHTML = '<span class="lbl">선수별 역할 고정</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", top = (DATA.recent_agents.p[id] || []).slice(0, 2).map(z => AG[z[0]] ? AG[z[0]].ko + " " + Math.round(z[1]) : "").join(", ");
-    return '<label class="rolepick">' + esc(p.name) + "" + '<select data-rfix="' + esc(id) + '"><option value="">자동</option>' + RO.map(r => '<option value="' + r + '"' + (v === r ? " selected" : "") + ">" + RK[r] + "</option>").join("") + "</select></label>"; }).join("") +
+  box.innerHTML = '<span class="lbl">선수별 역할, 요원 고정</span><div class="chips">' + ids.map(id => { const p = P.get(id), v = ROLEFIX.get(id) || "", ag = AGFIX.has(id) ? AGFIX.get(id) : -1;
+    const pp = { id, prof: p.prof || [] }, ord = AG.map((_, i) => i).sort((x, y) => pickKey(pp, y) - pickKey(pp, x));
+    return '<label class="rolepick">' + esc(p.name) + '<select data-rfix="' + esc(id) + '"' + (ag >= 0 ? " disabled" : "") + '><option value="">역할 자동</option>' + RO.map(r => '<option value="' + r + '"' + (v === r ? " selected" : "") + ">" + RK[r] + "</option>").join("") + "</select>" +
+      '<select data-afix="' + esc(id) + '"><option value="-1">요원 자동</option>' + ord.map(i => '<option value="' + i + '"' + (ag === i ? " selected" : "") + ">" + esc(AG[i].ko) + " " + (p.prof[i] || 0) + "</option>").join("") + "</select></label>"; }).join("") +
     '</div>';
   box.querySelectorAll("select[data-rfix]").forEach(el => el.onchange = () => { if (el.value) ROLEFIX.set(el.dataset.rfix, el.value); else ROLEFIX.delete(el.dataset.rfix); renderRoleFix(); });
+  box.querySelectorAll("select[data-afix]").forEach(el => el.onchange = () => { const v = +el.value; if (v >= 0) AGFIX.set(el.dataset.afix, v); else AGFIX.delete(el.dataset.afix); renderRoleFix(); });
 }
 /* after a reset: every list, badge and team menu that shows "수정" */
 function refreshAll() { const a = $("m-a").value, b = $("m-b").value; fillTeamSelects(); $("m-a").value = a; $("m-b").value = b; refreshRoster(); renderTac(); renderRoleFix(); if (curKey) $("e-reset").disabled = !isEdited(curKey); }
@@ -855,13 +859,14 @@ function compOk(ags, shape) {
 /* recent use (data/recent_agents.json): maps on each agent at events of the last 365 days of data. An agent's pick
    order for a player is proficiency + 25 x his share of those maps + 10 if he played it on 3+ maps, so agents he has
    been playing come first. ROLEFIX: player id -> role the user fixed for the recommendation ("" = any). */
-const ROLEFIX = new Map();
+const ROLEFIX = new Map(), AGFIX = new Map();   /* AGFIX: player id -> agent index fixed for the recommendation */
 const recMaps = (p, a) => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; if (!r) return 0; const x = r.find(z => z[0] === a); return x ? x[1] : 0; };
 const recTot = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r ? r.reduce((t, z) => t + z[1], 0) : 0; };
 const recTop = p => { const r = DATA.recent_agents && DATA.recent_agents.p[p.id]; return r && r.length ? r[0][1] : 0; };
 let RECPRIO = {};   /* the recommended team's dragged priority lists: rank r adds 30 - 6r */
 const pickKey = (p, a) => { const t = recTot(p), m = recMaps(p, a), r = RECPRIO[p.id] ? RECPRIO[p.id].indexOf(a) : -1; return (p.prof[a] || 0) + (t ? 25 * m / t : 0) + (m >= 3 ? 10 : 0) + (r >= 0 ? 30 - 6 * r : 0); };
-const roleOk = (p, a) => { const r = ROLEFIX.get(p.id); return !r || (AG[a] && AG[a].role === r); };
+const roleOk = (p, a) => { if (AGFIX.has(p.id)) return AGFIX.get(p.id) === a; const r = ROLEFIX.get(p.id); return !r || (AG[a] && AG[a].role === r); };
+const fixedOf = p => AGFIX.has(p.id) ? AG[AGFIX.get(p.id)].ko : ROLEFIX.get(p.id) ? ROLE[ROLEFIX.get(p.id)] : "";
 const profOrder = p => AG.map((_, i) => i).filter(a => roleOk(p, a)).sort((x, y) => pickKey(p, y) - pickKey(p, x));
 function famPool(p, k) { return profOrder(p).slice(0, k || 4); }
 function newPool(p) { const o = profOrder(p); return o.slice(6).filter(i => (p.prof[i] || 0) < 60 && recMaps(p, i) < 3); }
@@ -879,7 +884,7 @@ function famComps(pl, shape) {
 function newComps(pl, nNew, rnd, n, shape) {
   const fam = pl.map(famPool), nw = pl.map(newPool), seen = new Set(), out = [], pk = a => a[Math.floor(rnd() * a.length)];
   for (let t = 0; t < n * 20 && out.length < n; t++) {
-    const idx = pl.map((_, i) => i).sort(() => rnd() - 0.5).slice(0, nNew), ags = pl.map((_, i) => { const q = idx.includes(i) ? nw[i] : fam[i]; return q.length ? pk(q) : -1; });
+    const idx = pl.map((_, i) => i).sort(() => rnd() - 0.5).slice(0, nNew), ags = pl.map((_, i) => { const q = idx.includes(i) && nw[i].length ? nw[i] : fam[i]; return q.length ? pk(q) : -1; });
     if (ags.includes(-1) || !compOk(ags, shape)) continue; const k = ags.join(","); if (seen.has(k)) continue; seen.add(k); out.push(ags);
   }
   return out;
@@ -975,7 +980,7 @@ async function recommend() {
     /* player -> agent, ordered by position (타격, 감시, 연막, 척후) */
     const rows = X.pl.map(p => ({ p, a: o.c[p.id] })).sort((x, y) => POS.indexOf((AG[x.a] || {}).role) - POS.indexOf((AG[y.a] || {}).role));
     const list = '<div class="shape">' + shapeLabel(ags) + "</div>" + rows.map(({ p, a }) => { const g = AG[a], pr = p.prof[a] || 0, low = !fam.get(p.id).has(a);
-      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && ROLEFIX.get(p.id) ? ", 역할 지정" : "") + "</span></div>"; }).join("");
+      return '<div class="pa"><span class="pos">' + (g ? POSKO[g.role] || "" : "") + "</span> " + esc(p.name) + ': <b class="' + (low ? "newag" : "") + '" data-tip="' + esc(p.name + "의 숙련도 " + pr + (low ? " (요원 순위 4위 밖)" : "")) + '">' + (g ? esc(g.ko) : "-") + '</b> <span class="muted">' + pr + (recMaps(p, a) >= 0.5 ? ", 최근 " + Math.round(recMaps(p, a)) + "맵" : "") + (k !== "cur" && fixedOf(p) ? ", 고정" : "") + "</span></div>"; }).join("");
     const f = metaFit(r.map, ags), rf = recentFit(X.pl, ags), nRec = X.pl.filter((p, j) => recMaps(p, ags[j]) >= 3).length, fit = (f ? '<div class="muted">정석 ' + f.slots + "/" + f.nSlots + ", 필수 " + (f.must ? "O" : "X") + ", 기사 조합 " + f.comp + "/5</div>" : "") +
       '<div class="muted">최근 1년에 3맵 이상 쓴 요원 ' + nRec + "/5명 (최근 사용 일치도 " + Math.round(rf * 100) + "%)</div>";
     const tip = Ys.length > 1 ? ' data-tip="' + esc("상대별 맵 승률: " + o.r.per.map(x => x.name + " " + pct(x.mw)).join(", ")) + '"' : "";
@@ -998,7 +1003,7 @@ async function recommend() {
     "<p class='muted small'>" + [
       skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
       shape ? "구성 " + shape.pats.map(sh => POS.map((r, i) => sh[i] + POSKO[r]).join("/")).concat(shape.other ? ["그 외 역할 분담 충족"] : []).join(", ") : "",
-      X.pl.some(p => ROLEFIX.get(p.id)) ? "역할 고정 " + X.pl.filter(p => ROLEFIX.get(p.id)).map(p => esc(p.name) + " " + ROLE[ROLEFIX.get(p.id)]).join(", ") : "",
+      X.pl.some(fixedOf) ? "고정 " + X.pl.filter(fixedOf).map(p => esc(p.name) + " " + esc(fixedOf(p))).join(", ") : "",
       "밑줄: 요원 순위 " + famR.k + "위 밖",
       "적용하면 그 맵 조합으로 저장"].filter(Boolean).join(" / ") + "</p></div>";
   $("s-out").innerHTML = h;
