@@ -1,12 +1,13 @@
-# VCT 로스터 성적 측정기
+# VCT Statics
 
 VCT 선수들의 2023~2026 실제 기록(vlr.gg, Liquipedia 공개 기록)으로 VCT 2027 Kickoff 예상 로스터의 시즌 성적과 개인 기록을 측정하는 정적 웹 페이지입니다. 빌드 과정 없이 GitHub Pages에서 바로 동작합니다.
 
 ## 기능
-- **로스터 편집**: 2027 Kickoff 4개 리그 48개 자리(TBD 자리는 팀 이름 입력 가능)와 2부 팀 중 어느 팀이든 검색해 선수를 빼고 넣을 수 있습니다. 빈 자리는 평균 기록의 대체 선수로 채웁니다. 다른 팀 선수를 넣으면 원래 팀에서 빠집니다. 수정 내용은 브라우저에 저장되고 링크로 공유할 수 있습니다.
-- **시즌 측정**: 리그의 모든 팀 조합을 라운드 엔진으로 돌려 맵 승률을 재고, 그 승률로 리그를 20,000번 진행해 순위, 플레이오프, 우승 확률을 냅니다. 선수별 K/D/A, ACS, ADR, KAST, HS%, FK/FD, KPR, APR도 함께 나옵니다. 2027~2029 시즌은 나이 곡선을 적용합니다.
-- **맞대결 측정**: 두 팀 Bo1/3/5 1,000회 측정, 세트 스코어 분포, 경기 1회 예시(라운드별 결과).
-- **선수 DB**: 2,344명 검색, 정렬, 대회별 기록.
+- **로스터 편집**: VCT 2027 Kickoff 4개 리그 48개 자리(TBD 자리는 팀 이름 입력 가능), VCT 2026 실제 로스터 48팀, 2부 팀 중 어느 팀이든 검색해 선수를 빼고 넣을 수 있습니다. 2026과 2027은 서로 다른 시즌이라 같은 선수가 양쪽에 있을 수 있고, 같은 시즌 안에서는 다른 팀 선수를 넣으면 원래 팀에서 빠집니다. 빈 자리는 평균 기록의 대체 선수로 채웁니다. 수정 내용은 브라우저에 저장되고 링크로 공유할 수 있습니다.
+- **요원 조합**: 팀마다 모든 맵 공통 또는 맵별로 선수의 요원을 정합니다. 시즌 측정, 맞대결, 스크림에 그대로 쓰입니다.
+- **시즌 측정**: 리그의 모든 팀 조합을 라운드 엔진으로 돌려 맵 승률을 재고, 그 승률로 리그를 20,000번 진행해 순위, 플레이오프, 우승 확률을 냅니다. 선수별 K/D/A, ACS, ADR, KAST, HS%, FK/FD, KPR, APR과 vlr.gg 기준 레이팅이 함께 나옵니다. 2027~2029 시즌은 나이 곡선을 적용합니다.
+- **맞대결 / 스크림**: 두 팀 Bo1/3/5 1,000회 측정, 세트 스코어 분포, 경기 1회 예시(라운드별 결과). 스크림은 맵마다 20/100/300판을 공수 번갈아 돌려 맵별 승률, 공격/수비 라운드 승률, 선수 기록을 냅니다.
+- **선수 DB**: 2,344명 검색, 정렬. 선수 상세에 vlr.gg 팀 경력, 대회별 기록과 대회별 레이팅 그래프.
 
 ## GitHub Pages 배포
 1. 이 폴더 내용을 저장소 루트에 올립니다.
@@ -29,6 +30,8 @@ python3 -m http.server 8000   # http://localhost:8000
 | `tools/build_players.py` | 소속팀 성적 보정, 2부 -> 1부 환산(승격 선수 기준), 축소 추정, 지표 재계산 -> `data/players.json`, `data/build_report.json` |
 | `tools/build_regions.py` | 국제전 결과로 권역 보정, 2부 출신 권역별 보정 -> `data/regions.json`, 선수 지표에 반영 |
 | `tools/build_all.sh` | 위 빌드와 엔진 검증을 순서대로 실행 |
+| `tools/fit_rating.py` | vlr.gg 레이팅을 기록(KPR, 데스, ADR, KAST, APR, FK/FD)으로 맞춘 식 -> `data/rating_formula.json` |
+| `tools/scrape_careers.py`, `tools/search_players.py`, `tools/build_careers.py` | vlr.gg 선수 페이지의 팀 경력, 대회별 기록 -> `data/careers.json`, `data/events.json` |
 | `tools/build_mapmeta.py` | 맵별 공수 균형, 팀 맵 강약 -> `data/mapmeta.json` |
 | `tools/fetch_birthdates.py` | Liquipedia에서 빠진 생년월일 채우기 (Liquipedia가 클라우드 서버를 막으므로 개인 PC에서 실행) |
 | `tools/calibrate.js` | 엔진 검증. `node tools/calibrate.js '{}' data/calibration.json` |

@@ -178,7 +178,7 @@ OWN = 0.8
 report["own_share_removed"] = 1 - OWN
 adjusted = 0
 for p in players:
-    p.pop("ovr0", None); p.pop("radj", None)
+    p.pop("ovr0", None); p.pop("radj", None); p.pop("rt0", None)
     recs = raw.get(p["id"]) or []
     if not p["est"] and p.get("s"):
         s_raw = dict(BASEP[p["id"]]["s"]) if p["id"] in BASEP and BASEP[p["id"]].get("s") else (p.get("s_raw") or dict(p["s"]))
@@ -205,11 +205,19 @@ base = json.load(open(os.path.join(ROOT, "tools", "raw", "players_base.json"), e
 bo = [p["ovr"] for p in base if p["tier"] == 1 and not p["est"]]
 BMU = sum(bo) / len(bo); BSD = (sum((x - BMU) ** 2 for x in bo) / len(bo)) ** 0.5
 report["ovr_scale"] = [round(BMU, 2), round(BSD, 2)]
+# Strength is the vlr.gg rating: OVR (the engine's internal strength number) is a linear rescale of the player's rating
+# (team-adjusted, tier-1 level, shrunk), so ranking by OVR is ranking by rating. Players with no recorded stats keep the
+# estimate from their attributes on the same scale. rt is the rating shown on the site (region offset added in build_regions.py).
+rr = [p["s"]["r"] for p in players if p["tier"] == 1 and not p["est"]]
+MR = sum(rr) / len(rr); SDR = (sum((x - MR) ** 2 for x in rr) / len(rr)) ** 0.5
+report["rating_to_ovr"] = [round(MR, 4), round(SDR, 4), round(BMU, 2), round(BSD, 2)]
 for p in players:
-    o = BMU + BSD * (p["_score"] - mu) / sd
+    z = (p["s"]["r"] - MR) / SDR if (p.get("s") and not p["est"]) else (p["_score"] - mu) / sd
+    o = BMU + BSD * z
     if p["tier"] == 1 and p["est"]: o = min(o, BMU - 4)
-    o -= max(0, 2025 - p["_ly"]) * 1.5
-    p["ovr"] = int(round(max(50, min(97, o))))
+    o -= max(0, 2025 - p["_ly"]) * 1.5                       # not active since: 1.5 per missed year
+    p["ovr"] = round(max(40, min(99, o)), 1)
+    p["rt"] = round(MR + (p["ovr"] - BMU) / BSD * SDR, 3)
     del p["_score"], p["_ly"]
 
 # ---------- 3. map factors ----------
@@ -247,6 +255,7 @@ pw = lambda p: 0.45 * p["ovr"] + 0.2 * p["A"]["aim"] + 0.12 * p["A"]["fire"] + 0
 t1 = [p for p in players if p["tier"] == 1 and not p["est"]]
 _, ppr = lfit([(p["s"]["r"], pw(p), 1) for p in t1])
 report["t2_conversion"] = {**{k: [round(a, 4), round(b, 4)] for k, (a, b) in T2C.items()}, "stayers": [round(STAY[0], 4), round(STAY[1], 4)], "pow_per_rating": round(ppr, 2)}
+report["events_n"] = len({r["ev"] for r in events})
 report["players"] = len(players)
 json.dump(players, open(D("players.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 json.dump(report, open(D("build_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

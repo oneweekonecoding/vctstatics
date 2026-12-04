@@ -12,7 +12,8 @@ const sim=createSim(data,Object.assign({seed:7,dayForm:false,streakBonus:0,useCo
 const T=keys.map(k=>sim.team(k));const agg={};
 for(let i=0;i<T.length;i++)for(let j=0;j<T.length;j++){if(i==j||data.teams[i].region!==data.teams[j].region)continue;for(let m=0;m<12;m++){const r=sim.simulateMap(T[i],T[j],{map:data.maps.pool[(i+j+m)%7]});
  r.box.flat().forEach(L=>{const a=agg[L.id]=agg[L.id]||{r:0,k:0,d:0,a:0,dmg:0,cs:0,kast:0,hs:0,fk:0,fd:0};a.r+=L.rounds;for(const k of ["k","d","a","dmg","cs","kast","hs","fk","fd"])a[k]+=L[k]})}}
-const rows=Object.entries(agg).filter(([id])=>P.get(id)?.s&&!P.get(id).est).map(([id,a])=>({real:P.get(id).s,sim:{kpr:a.k/a.r,apr:a.a/a.r,adr:a.dmg/a.r,acs:a.cs/a.r,kast:a.kast/a.r*100,hs:a.hs/a.k*100,kd:a.k/a.d,fkfd:a.fk/Math.max(1,a.fd)}}));
+const C=D("rating_formula.json").coef;
+const rows=Object.entries(agg).filter(([id])=>P.get(id)?.s&&!P.get(id).est).map(([id,a])=>({real:P.get(id).s,sim:{kpr:a.k/a.r,apr:a.a/a.r,adr:a.dmg/a.r,acs:a.cs/a.r,kast:a.kast/a.r*100,hs:a.hs/a.k*100,kd:a.k/a.d,fkfd:a.fk/Math.max(1,a.fd),r:C[0]+C[1]*a.k/a.r+C[2]*a.d/a.r+C[3]*a.dmg/a.r/100+C[4]*a.kast/a.r+C[5]*a.a/a.r+C[6]*Math.log((a.fk+0.5)/(a.fd+0.5))}}));
 const out={};
-for(const k of ["kpr","apr","adr","acs","kast","hs","kd","fkfd"]){const x=rows.map(r=>r.real[k]),y=rows.map(r=>r.sim[k]);out[k]=[+mean(x).toFixed(3),+mean(y).toFixed(3),+sd(x).toFixed(3),+sd(y).toFixed(3),+corr(x,y).toFixed(2)];console.log(k.padEnd(5),"mean real/sim",mean(x).toFixed(3),mean(y).toFixed(3)," sd real/sim",sd(x).toFixed(3),sd(y).toFixed(3)," r",corr(x,y).toFixed(2));}
+for(const k of ["r","kpr","apr","adr","acs","kast","hs","kd","fkfd"]){const x=rows.map(r=>r.real[k]),y=rows.map(r=>r.sim[k]);out[k]=[+mean(x).toFixed(3),+mean(y).toFixed(3),+sd(x).toFixed(3),+sd(y).toFixed(3),+corr(x,y).toFixed(2)];console.log(k.padEnd(5),"mean real/sim",mean(x).toFixed(3),mean(y).toFixed(3)," sd real/sim",sd(x).toFixed(3),sd(y).toFixed(3)," r",corr(x,y).toFixed(2));}
 if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify({n:rows.length,cfg,stats:out}));

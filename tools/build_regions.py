@@ -22,6 +22,8 @@ REG = ["AM", "EM", "PA", "CN"]
 YW = {2026: 1.0, 2025: 0.7, 2024: 0.5, 2023: 0.35}
 for p in players:                                   # start from the ratings build_players.py wrote
     if "ovr0" in p: p["ovr"] = p["ovr0"]
+    if "rt0" in p: p["rt"] = p["rt0"]
+MR, SDR, BMU, BSD = json.load(open(D("build_report.json")))["rating_to_ovr"]
 pw = lambda p: 0.45 * p["ovr"] + 0.2 * p["A"]["aim"] + 0.12 * p["A"]["fire"] + 0.08 * p["A"]["entry"] + 0.07 * p["A"]["util"] + 0.08 * p["A"]["cons"]
 slope = json.loads(subprocess.check_output(["node", os.path.join(ROOT, "tools", "engine_slope.js")]))["slope"]
 
@@ -112,11 +114,13 @@ for r in REG:
 for p in players:
     p["ovr0"] = p["ovr"]; p["reg"] = p["region"]
     off = R.get(p["region"], 0) + (T2R[p["region"]]["pow"] if p["tier"] == 2 and p["region"] in T2R else 0)
-    p["radj"] = round(off / 0.45, 1)                                         # OVR carries 0.45 of duel power
-    p["ovr"] = int(round(max(40, min(99, p["ovr0"] + p["radj"]))))
-out = {"slope": slope, "maps": sum(x["wa"] + x["wb"] for x in games), "series": len(games),
+    p["radj"] = round(off / 0.45, 2)                                         # OVR carries 0.45 of duel power
+    p["ovr"] = round(max(35, min(105, p["ovr0"] + p["radj"])), 1)
+    p["rt0"] = p["rt"]                                                         # rating before the region offset
+    p["rt"] = round(MR + (p["ovr"] - BMU) / BSD * SDR, 3)                   # shown rating, vlr.gg scale, region included
+out = {"rating_per_ovr": round(SDR / BSD, 5), "slope": slope, "maps": sum(x["wa"] + x["wb"] for x in games), "series": len(games),
        "events": sorted(set(x["ev"] for x in games)),
-       "region": {r: {"pow": round(R[r], 2), "se": round(se[r], 2), "ovr": round(R[r] / 0.45, 1), "maps_w": rec[r][0], "maps_l": rec[r][1],
+       "region": {r: {"pow": round(R[r], 2), "se": round(se[r], 2), "ovr": round(R[r] / 0.45, 1), "rating": round(R[r] / 0.45 * SDR / BSD, 3), "maps_w": rec[r][0], "maps_l": rec[r][1],
                       "expected_w": round(pred[r][0], 1)} for r in REG},
        "tier2": T2R, "games": games}
 json.dump(out, open(D("regions.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

@@ -33,6 +33,12 @@
   70.25,
   7.47
  ],
+ "rating_to_ovr": [
+  0.9757,
+  0.0563,
+  70.25,
+  7.47
+ ],
  "player_map_year_to_year_r": -0.015,
  "player_map_pairs": 530,
  "players_with_map_factors": 0,
@@ -73,7 +79,8 @@
    0.3525,
    0.6385
   ],
-  "pow_per_rating": 113.39
+  "pow_per_rating": 122.87
  },
+ "events_n": 198,
  "players": 2344
 }

@@ -164,3 +164,7 @@ table.data tr.click:hover td { background: var(--surface-2); }
 .h2h .bar .ci { position: absolute; top: 2px; bottom: 2px; border-left: 1px solid var(--text-primary); border-right: 1px solid var(--text-primary); opacity: .7; }
 .h2h .bar .ci::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--text-primary); }
 td .empty { color: var(--text-secondary); font-style: italic; }
+.comp{margin-top:18px;border-top:1px solid var(--grid);padding-top:12px}
+.comp select{max-width:220px}
+.comp td.dim{color:var(--text-3,#888)}
+.warn{color:var(--warning,#d9a400)}

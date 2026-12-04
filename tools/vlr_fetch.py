@@ -17,7 +17,7 @@ def get(url, retries=3):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
             resp = _op.open(req, timeout=40)
-            if resp.geturl().split("?")[0].rstrip("/") != url.split("?")[0].rstrip("/") or ("?" in url and "?" not in resp.geturl()):
+            if "?" in url and "?" not in resp.geturl():
                 # first visit redirects (cookie set) and drops the query: fetch again with the cookie
                 resp.read(); time.sleep(1.2); resp = _op.open(urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"}), timeout=40)
                 if "?" in url and "?" not in resp.geturl(): raise RuntimeError("redirected without query: " + resp.geturl())

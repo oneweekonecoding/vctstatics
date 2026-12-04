@@ -1,0 +1,77 @@
+"""Career data for the player page (run after scrape_careers.py and build_players.py).
+
+  data/careers.json  {player id: {"vlr": vlr player id, "teams": [[team, note, dates, current]], "ev": [[event id, maps, rating,
+                     acs, kd, kast, adr, kpr, apr, fkfd, hs, team], ...]}}   events oldest first
+  data/events.json   {event id: [name, first match date (YYYY-MM-DD), tier, international]}
+
+Per-event stats are vlr.gg's event stats pages (tools/raw/events.json, scrape_events.py); team history is the Current /
+Past Teams list on each vlr.gg player page (tools/raw/careers.json, scrape_careers.py)."""
+import json, os, re, sys
+from collections import defaultdict, Counter
+from datetime import datetime
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import vlr_fetch as V
+RAW = lambda f: os.path.join(ROOT, "tools", "raw", f)
+D = lambda f: os.path.join(ROOT, "data", f)
+players = json.load(open(D("players.json"), encoding="utf-8"))
+E = json.load(open(RAW("events.json"), encoding="utf-8"))
+C = json.load(open(RAW("careers.json"), encoding="utf-8")) if os.path.exists(RAW("careers.json")) else {}
+EXTRA = json.load(open(RAW("careers_search.json"), encoding="utf-8")) if os.path.exists(RAW("careers_search.json")) else {}
+
+by = defaultdict(list)
+for p in players: by[p["name"].lower()].append(p)
+def match(name, tag, tier):
+    c = by.get(name.lower(), [])
+    if len(c) <= 1: return c[0] if c else None
+    t = [p for p in c if "@" in p["id"] and tag and p["id"].split("@")[1].lower() == tag.lower()]
+    return t[0] if t else sorted(c, key=lambda p: (p["tier"] != tier, bool(p["est"]), -p["maps"]))[0]
+
+# events: name and start date from the cached match list page
+evs = {}
+for e in E:
+    if e["ev"] in evs: continue
+    h = V.get(f"https://www.vlr.gg/event/matches/{e['ev']}/{e['slug']}/?series_id=all")
+    name = (re.findall(r"<h1[^>]*>\s*([^<]+?)\s*<", h) or [e["slug"]])[0]
+    dates = []
+    for d in re.findall(r'<div class="wf-label mod-large">\s*([^<]+?)\s*<', h):
+        try: dates.append(datetime.strptime(re.sub(r"^\w+, ", "", d.replace("Today", "").strip()), "%B %d, %Y"))
+        except ValueError: pass
+    start = min(dates).strftime("%Y-%m-%d") if dates else f"{e['year']}-01-01"
+    intl = bool(re.search(r"masters|champions-202|valorant-champions|lock-in", e["slug"])) and e["tier"] == 1
+    evs[e["ev"]] = [name, start, e["tier"], intl]
+
+# player rows -> player ids; vlr id -> player id by majority
+rows = defaultdict(list); vmap = defaultdict(Counter)
+for e in E:
+    if not e.get("maps"): continue
+    p = match(e["name"], e["tag"], e["tier"])
+    if not p: continue
+    vmap[e["vid"]][p["id"]] += 1
+vid_of = {}
+for vid, c in vmap.items():
+    pid = c.most_common(1)[0][0]
+    vid_of.setdefault(pid, vid)
+for e in E:
+    if not e.get("maps"): continue
+    p = match(e["name"], e["tag"], e["tier"])
+    if not p or vid_of.get(p["id"]) != e["vid"]: continue
+    rows[p["id"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
+for pid, vid in EXTRA.get("_vid", {}).items(): vid_of.setdefault(pid, vid)
+byvid = defaultdict(list)
+for e in E:
+    if e.get("maps"): byvid[e["vid"]].append([e["ev"], e["maps"], e["rating"], e["acs"], e["kd"], e["kast"], e["adr"], e["kpr"], e["apr"], e["fkfd"], e["hsp"], e.get("team") or e.get("tag")])
+
+out = {}
+for p in players:
+    pid = p["id"]; vid = vid_of.get(pid)
+    car = C.get(str(vid)) or EXTRA.get(str(vid)) if vid else None
+    teams = ([t + [1] for t in car["cur"]] + [t + [0] for t in car["past"]]) if car else []
+    ev = sorted(rows.get(pid) or byvid.get(vid, []), key=lambda r: evs[r[0]][1])
+    if teams or ev: out[pid] = {"vlr": vid, "teams": teams, "ev": ev}
+json.dump(out, open(D("careers.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+json.dump(evs, open(D("events.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+miss = [p["id"] for p in players if p["id"] not in vid_of]
+print(json.dumps({"players": len(players), "with_vlr_id": len(vid_of), "with_team_history": sum(1 for v in out.values() if v["teams"]),
+                  "with_event_rows": sum(1 for v in out.values() if v["ev"]), "events": len(evs), "no_vlr_id": len(miss)}, ensure_ascii=False))
+json.dump(miss, open(RAW("no_vlr_id.json"), "w"), ensure_ascii=False)

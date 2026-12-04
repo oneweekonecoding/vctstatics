@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VCT 로스터 성적 측정기</title>
+<title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <h1>VCT 로스터 성적 측정기</h1>
-    <span class="sub">2023~2026 실제 기록 기반 / VCT 2027 Kickoff 예상 로스터</span>
+    <h1>VCT Statics</h1>
+    <span class="sub">2023~2026 vlr.gg 기록 기반 / VCT 2027 Kickoff 예상 로스터, VCT 2026 실제 로스터</span>
   </div>
   <div class="global">
     <label>시드 (같은 값이면 같은 결과) <input id="g-seed" type="number" placeholder="무작위" min="0"></label>
@@ -21,7 +21,7 @@
 <nav class="tabs" role="tablist">
   <button class="tab active" data-tab="roster" role="tab">로스터 편집</button>
   <button class="tab" data-tab="season" role="tab">시즌 측정</button>
-  <button class="tab" data-tab="match" role="tab">맞대결 측정</button>
+  <button class="tab" data-tab="match" role="tab">맞대결 / 스크림</button>
   <button class="tab" data-tab="db" role="tab">선수 DB</button>
   <button class="tab" data-tab="about" role="tab">측정 방법</button>
 </nav>
@@ -55,6 +55,12 @@
         <div class="scroll"><table class="data" id="e-table"></table></div>
         <div id="e-sum" class="muted" style="margin-top:8px"></div>
         <div id="e-msg" class="note" hidden></div>
+        <div class="comp">
+          <div class="card-h"><h3>요원 조합</h3><span class="muted">팀마다 저장됩니다. 시즌 측정, 맞대결, 스크림에 그대로 쓰입니다.</span></div>
+          <div class="row wrap gap"><label>맵 <select id="c-map"></select></label><button id="c-reset" class="ghost small">이 맵 설정 지우기</button><span id="c-roles" class="muted"></span></div>
+          <div class="scroll"><table class="data compact" id="c-table"></table></div>
+          <p class="muted">설정하지 않은 선수는 숙련도가 높은 요원을 겹치지 않게 자동으로 고릅니다. 요원 숙련도가 60보다 낮으면 교전 실력이 떨어지고, 타격대는 첫 교전에 더 자주 나섭니다.</p>
+        </div>
       </div>
 
       <div class="card">
@@ -131,7 +137,7 @@
       <div class="scroll"><table class="data" id="sz-box"></table></div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>선수별 지표 변화 예상</h3><span class="muted">생년월일이 확인된 선수만 나이 곡선 적용</span></div>
+      <div class="card-h"><h3>선수별 레이팅 변화 예상</h3><span class="muted">생년월일이 확인된 선수만 나이 곡선 적용</span></div>
       <div id="sz-proj" class="viz"></div>
     </div>
   </div>
@@ -140,7 +146,7 @@
 <!-- ===================== 3. 맞대결 ===================== -->
 <section id="tab-match" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>맞대결 측정</h2><span class="muted">편집한 로스터 기준</span></div>
+    <div class="card-h"><h2>맞대결 / 스크림</h2><span class="muted">편집한 로스터와 팀별 요원 조합 기준</span></div>
     <div class="row wrap gap settings">
       <label class="grow">팀 A <select id="m-a"></select></label>
       <label class="grow">팀 B <select id="m-b"></select></label>
@@ -156,6 +162,12 @@
       <button id="m-many" class="primary">1,000회 측정</button>
       <button id="m-one">경기 1회 예시 보기</button>
       <span id="m-msg" class="muted"></span>
+    </div>
+    <div class="row wrap gap settings" style="margin-top:14px;border-top:1px solid var(--grid);padding-top:12px">
+      <label>스크림 맵 <select id="m-smap"></select></label>
+      <label>맵마다 <select id="m-sn"><option value="20">20판</option><option value="100" selected>100판</option><option value="300">300판</option></select></label>
+      <button id="m-scrim" class="primary">스크림 돌리기</button>
+      <span class="muted">맵마다 공수를 번갈아 시작하고, 각 팀이 그 맵에 정한 요원 조합으로 붙습니다.</span>
     </div>
   </div>
   <div id="m-out"></div>
@@ -186,6 +198,9 @@
       <li>선수 2,344명의 2023~2026 대회별 실제 기록(vlr.gg, Liquipedia 공개 기록) 3,325건. 최근 대회와 국제전일수록 가중치가 큽니다.</li>
       <li>맵 수가 적은 선수는 같은 리그 등급 평균 쪽으로 당깁니다(축소 추정). 당기는 세기는 같은 선수의 대회 간 기록 변동으로 측정했습니다(<span id="k-maps"></span>맵 분량).</li>
       <li>실제 기록이 없는 선수는 <b>추정</b> 표시가 붙고 평균 기록으로 계산됩니다.</li>
+      <li><b>레이팅.</b> 사이트의 레이팅은 vlr.gg 레이팅입니다. 선수의 기록 레이팅에 팀 성적 보정, 표본 보정, 2부 환산, 권역 보정을 거친 값이고, 엔진의 교전 실력도 이 레이팅을 기준으로 정합니다.</li>
+      <li><b>경력과 대회별 기록.</b> 선수 상세의 팀 경력은 vlr.gg 선수 페이지(현재 팀, 이전 팀)에서, 대회별 레이팅은 vlr.gg 대회 통계 페이지(2023~2026 VCT, 국제전, Challengers <span id="ev-n"></span>개 대회)에서 가져왔습니다. Liquipedia는 서버 접속을 막아 쓰지 못했습니다.</li>
+      <li><b>요원.</b> 팀마다 모든 맵 공통 또는 맵별로 선수의 요원을 정할 수 있습니다. 정한 요원의 숙련도(실제 사용 기록 기반)가 낮으면 교전 실력이 떨어집니다. 정하지 않은 선수는 숙련도가 높은 요원을 겹치지 않게 고릅니다.</li>
     </ul>
     <h3>2. 소속팀 성적 보정</h3>
     <ul>
@@ -197,7 +212,7 @@
     <h3>3. 권역 보정과 2부 환산</h3>
     <ul>
       <li><b>권역.</b> 선수 기록은 자기 리그 안에서 낸 것이라, 같은 레이팅 1.05라도 권역마다 값어치가 다릅니다. 2023~2026 마스터스와 챔피언스 <span id="rg-series"></span>경기(<span id="rg-maps"></span>맵)에서 서로 다른 권역 팀끼리의 맵 결과를 모았습니다.</li>
-      <li>그 대회에 뛴 다섯 명의 현재 지표로 엔진이 예상하는 맵 승률과 실제 결과의 차이를 권역별 보정값 하나로 맞췄습니다(최근 대회일수록 가중, 네 권역 평균 0). 보정값은 선수가 기록을 낸 권역(2026 소속 리그)을 따라가므로, 다른 권역 팀으로 옮긴 선수도 원래 권역 보정을 그대로 가집니다.</li>
+      <li>그 대회에 뛴 다섯 명의 현재 레이팅으로 엔진이 예상하는 맵 승률과 실제 결과의 차이를 권역별 보정값 하나로 맞췄습니다(최근 대회일수록 가중, 네 권역 평균 0). 보정값은 선수가 기록을 낸 권역(2026 소속 리그)을 따라가므로, 다른 권역 팀으로 옮긴 선수도 원래 권역 보정을 그대로 가집니다.</li>
       <li><b>2부.</b> 2부 기록은 실제로 2부에서 1부로 올라간 선수들(<span id="t2-n"></span>명)의 다음 해 1부 기록으로 환산합니다. 같은 기간 1부에 계속 있던 선수들의 해마다 변화와 비교해, 승격 선수가 운 좋은 시즌 뒤에 뽑힌 효과를 뺍니다. 그 위에 2부 출신 권역별 차이를 더합니다.</li>
     </ul>
     <div class="scroll"><table class="data compact" id="rg-table"></table></div>
@@ -213,14 +228,14 @@
     <h3>5. 라운드 엔진</h3>
     <ul>
       <li>맵마다 라운드를 하나씩 진행합니다. 경제(피스톨, 에코, 하프, 풀바이), 1대1 교전, 트레이드, 스파이크 설치와 해체, 열세일 때의 세이브를 처리합니다.</li>
-      <li>교전 승률은 두 선수 실력 차이의 로지스틱 함수입니다. 실력은 실제 기록(HS%, KPR, K/D, ACS, ADR, FK/FD, APR, KAST, 레이팅)에서 계산한 지표입니다.</li>
+      <li>교전 승률은 두 선수 실력 차이의 로지스틱 함수입니다. 실력은 선수의 레이팅(vlr.gg 기준, 보정 후)을 중심으로, 기록에서 계산한 조준, 화력, 진입, 유틸, 꾸준함을 더한 값입니다.</li>
       <li>라운드 첫 교전은 두 선수의 실제 FK/FD 비율로, 헤드샷은 실제 HS%로, 어시스트는 실제 APR로 정합니다.</li>
       <li>컨디션 난조나 연승 보너스 같은 게임 규칙, 감독 보정, 팀 명성 보정, 국제전 출전 가산점은 쓰지 않습니다. 결과의 차이는 선수 기록과 라운드 안의 우연에서만 나옵니다.</li>
     </ul>
     <h3>6. 엔진 검증</h3>
     <p>2026 1부 48팀이 같은 권역 팀과 12맵씩 붙는 측정을 돌려(실제 기록도 같은 권역 안에서 낸 것), 선수별 측정값과 실제 기록(팀 성적 보정과 축소 추정 후)을 비교한 결과입니다. 교전 스케일은 측정값의 선수 간 편차가 실제 편차와 같아지는 값(105)으로 정했습니다.</p>
     <div class="scroll"><table class="data compact" id="cal-table"></table></div>
-    <p class="muted">다시 돌리려면 저장소에서 <code>sh tools/build_all.sh</code> (선수 지표, 맵, 권역, 엔진 검증을 순서대로 다시 만듭니다)</p>
+    <p class="muted">다시 돌리려면 저장소에서 <code>sh tools/build_all.sh</code> (선수 레이팅, 맵, 권역, 엔진 검증을 순서대로 다시 만듭니다)</p>
     <h3>7. 시즌 측정</h3>
     <ul>
       <li>리그의 모든 팀 조합마다 라운드 엔진으로 지정한 맵 수(맵 풀 7개를 돌아가며)를 돌려 맵 승률을 잽니다. 개인 기록도 이 경기들에서 모읍니다.</li>
@@ -230,7 +245,7 @@
     <h3>8. 몇 년 뒤 시즌</h3>
     <ul>
       <li>생년월일이 확인된 선수는 나이별 성장 한도(21세 이하 연 +4 ~ 28세 이상 0)와 노화 하락(25세부터 연 0.15, 29세 이상 1.3~2.0)을 적용합니다. 성장 한도는 최근 시즌 레이팅 추세로 정한 상한까지입니다.</li>
-      <li>생년월일이 없는 선수(주로 2부)는 지표를 그대로 둡니다.</li>
+      <li>생년월일이 없는 선수(주로 2부)는 레이팅을 그대로 둡니다.</li>
       <li>이적, 은퇴, 메타 변화는 반영하지 않습니다. 같은 해의 다른 팀에도 같은 규칙을 적용합니다.</li>
     </ul>
     <h3>9. 한계</h3>
@@ -238,8 +253,9 @@
       <li>선수 기록은 과거 소속 팀에서 낸 기록이 섞여 있어, 팀 전력과 개인 기록이 완전히 분리되지 않습니다.</li>
       <li>팀의 맵 강약은 측정된 신뢰도가 낮아 효과가 작습니다(라운드 승률 기준 1%p 안팎). 맵 픽밴은 하지 않고 맵 풀을 돌아가며 씁니다.</li>
       <li>생년월일은 Liquipedia가 서버 접속을 막아 일부만 들어 있습니다. 직접 채우려면 저장소의 <code>tools/fetch_birthdates.py</code>를 개인 PC에서 실행하세요.</li>
-      <li>레이팅은 VLR 공식이 공개되어 있지 않아 KPR, 생존, ADR, KAST, APR로 만든 대용 지표(평균 1.0)입니다.</li>
-      <li>빈 자리는 평균 기록, 지표 68의 대체 선수로 채웁니다.</li>
+      <li>vlr.gg 레이팅 공식은 공개되어 있지 않습니다. 측정 경기의 레이팅은 2025~2026 대회 기록 <span id="rf-n"></span>건에 맞춘 식(KPR, 라운드당 데스, ADR, KAST, APR, FK/FD, 설명력 R2 <span id="rf-r2"></span>, 오차 <span id="rf-e"></span>)으로 계산합니다.</li>
+      <li>빈 자리는 평균 기록의 대체 선수(1부 하위권 수준)로 채웁니다.</li>
+      <li>요원 숙련도가 교전 실력에 주는 영향(숙련도 60 기준, 12당 실력 1)은 엔진 규칙이며 실제 기록으로 맞춘 값이 아닙니다. 예: Paper Rex가 Lotus에서 Gen.G를 상대로 모두 주 역할이 아닌 요원을 쓰면 맵 승률이 71.0%에서 63.6%로 내려갑니다. 조합 구성(전략가 유무 등) 자체의 효과는 넣지 않았습니다.</li>
       <li>권역 보정은 같은 권역 선수 모두에게 같은 값이라, 한 리그 안의 순위에는 영향이 없고 다른 권역 선수를 데려오거나 권역끼리 비교할 때 차이를 만듭니다. 중국은 국제전 표본이 적어 오차 범위가 가장 큽니다.</li>
     </ul>
     <p class="muted">팬이 만든 비공식 도구입니다. VALORANT와 VCT는 Riot Games의 상표입니다.</p>

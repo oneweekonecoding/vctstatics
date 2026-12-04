@@ -53,10 +53,12 @@ function createSim(data, cfg) {
   /* mpPow: the duel strength used by the 1v1 engine */
   const pow = p => 0.45 * p.ovr + 0.2 * p.A.aim + 0.12 * p.A.fire + 0.08 * p.A.entry + 0.07 * p.A.util + 0.08 * p.A.cons;
 
-  /* agent comp: each player's best agent (by proficiency) without duplicates, trying to cover the 4 roles */
-  function pickComp(list) {
+  /* agent comp: each player's best agent (by proficiency) without duplicates, trying to cover the 4 roles.
+     fixed: player id -> agent index chosen by the user (kept as is; -1 or null means pick automatically) */
+  function pickComp(list, fixed) {
     const used = new Set(), roles = {}, out = {};
-    const order = list.slice().sort((a, b) => (a.role === "flex") - (b.role === "flex"));
+    list.forEach(p => { const f = fixed && fixed[p.id]; if (f != null && f >= 0 && AG[f] && !used.has(f)) { out[p.id] = f; used.add(f); roles[AG[f].role] = (roles[AG[f].role] || 0) + 1; } });
+    const order = list.filter(p => out[p.id] == null).sort((a, b) => (a.role === "flex") - (b.role === "flex"));
     order.forEach(p => {
       let best = -1, bv = -1e9;
       AG.forEach((a, i) => { if (used.has(i)) return; const v = (p.prof[i] || 20) - (roles[a.role] ? 12 * roles[a.role] : 0) + (p.topag[0] === a.en ? 6 : 0); if (v > bv) { bv = v; best = i; } });
@@ -72,11 +74,17 @@ function createSim(data, cfg) {
     const pl = ids.slice(0, 5).map(id => player(id, opts.over && opts.over[typeof id === "object" ? id.id : id]));
     /* rosters with fewer than 5 players get a generic stand-in (OVR 68) so a map can still be played */
     while (pl.length < 5) pl.push(player({ id: "standin" + pl.length + ":" + name, name: "Stand-in " + (pl.length + 1), role: "flex", ovr: 68, A: { aim: 45, fire: 45, entry: 45, util: 45, cons: 45, exp: 40 } }));
-    const comp = opts.comp || pickComp(pl);
-    pl.forEach(p => { p.ag = comp[p.id]; p.agRole = AG[p.ag] ? AG[p.ag].role : p.role; p.agMod = ((p.prof[p.ag] || 50) - 60) / 12; });
+    /* agent comp: automatic pick, then the user's choices for the team (opts.comp, player id -> agent index) and per map
+       (opts.compMap[map]). Applied at the start of each map (applyComp). */
+    const base = pickComp(pl, opts.comp || {}), compMap = {};
+    Object.entries(opts.compMap || {}).forEach(([m, c]) => { compMap[m] = pickComp(pl, Object.assign({}, opts.comp || {}, c)); });
+    pl.forEach(p => setAgent(p, base[p.id]));
     const co = opts.coach || (key && COACH.get(key)) || null;
-    return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
+    return { key, name, region, pl, coach: co, mapProf: opts.mapProf || {}, compBase: base, compMap, ovr: Math.round(pl.reduce((a, p) => a + p.ovr, 0) / pl.length) };
   }
+
+  function setAgent(p, ag) { p.ag = ag; p.agRole = AG[ag] ? AG[ag].role : p.role; p.agMod = ((p.prof[ag] || 50) - 60) / 12; }
+  function applyComp(T, map) { const c = (T.compMap && T.compMap[map]) || T.compBase; if (c) T.pl.forEach(p => { if (c[p.id] != null) setAgent(p, c[p.id]); }); }
 
   /* ---------- team "form" for the day (upset model) ---------- */
   function strength(T) { return T.ovr + (cfg.useCoach && T.coach ? Math.min(2, ((T.coach.y || 0) + (T.coach.intl || 0)) / 8) : 0); }
@@ -93,6 +101,7 @@ function createSim(data, cfg) {
 
   function simulateMap(A, B, opts) {
     opts = Object.assign({ map: "Ascent", startAtk: R() < 0.5 ? 0 : 1, form: null }, opts || {});
+    applyComp(A, opts.map); applyComp(B, opts.map);
     const T = [A, B], box = [A.pl.map(newLine), B.pl.map(newLine)];
     const form = opts.form || (cfg.dayForm ? dayForm(A, B) : [0, 0]);
     const mapMod = [0, 1].map(i => ((T[i].mapProf[opts.map] != null ? T[i].mapProf[opts.map] : 55) - 55) / 12);
@@ -174,7 +183,10 @@ function createSim(data, cfg) {
     const r = Math.max(1, L.rounds);
     const o = Object.assign({}, L, { acs: Math.round(L.cs / r), adr: Math.round(L.dmg / r), kpr: +(L.k / r).toFixed(3), apr: +(L.a / r).toFixed(3), kd: +(L.d ? L.k / L.d : L.k).toFixed(2),
       kastPct: Math.round(L.kast / r * 100), hsPct: L.k ? Math.round(L.hs / L.k * 100) : 0 });
-    /* rating proxy (not VLR's formula): 1.0 is average, built from the same inputs public ratings use */
+    /* rating: with cfg.ratingCoef, the linear fit of vlr.gg's rating on KPR, deaths per round, ADR, KAST, APR and FK/FD
+       (tools/fit_rating.py); otherwise the original proxy */
+    const C = cfg.ratingCoef;
+    if (C) { o.rating = +(C[0] + C[1] * o.kpr + C[2] * (L.d / r) + C[3] * o.adr / 100 + C[4] * L.kast / r + C[5] * o.apr + C[6] * Math.log((L.fk + 0.5) / (L.fd + 0.5))).toFixed(2); return o; }
     o.rating = +(0.35 * (o.kpr / 0.72) + 0.2 * ((1 - L.d / r) / 0.28) + 0.2 * (o.adr / 135) + 0.15 * (o.kastPct / 72) + 0.1 * ((o.apr + 0.1) / 0.38)).toFixed(2);
     return o;
   }
