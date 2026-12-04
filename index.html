@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261204130255">
+<link rel="stylesheet" href="css/style.css?v=20261204132655">
 </head>
 <body>
 <header class="top">
@@ -22,6 +22,7 @@
 <nav class="tabs" role="tablist">
   <button class="tab active" data-tab="roster" role="tab">로스터 편집</button>
   <button class="tab" data-tab="season" role="tab">시즌 측정</button>
+  <button class="tab" data-tab="duel" role="tab">1대1 스크림</button>
   <button class="tab" data-tab="scrim" role="tab">스크림</button>
   <button class="tab" data-tab="db" role="tab">선수 DB</button>
   <button class="tab" data-tab="about" role="tab">측정 방법</button>
@@ -158,20 +159,11 @@
 </section>
 
 <!-- ===================== 3. 맞대결 ===================== -->
-<!-- ===================== 3-2. 스크림 ===================== -->
-<section id="tab-scrim" class="tabpane">
+<!-- ===================== 3-1. 1대1 스크림 ===================== -->
+<section id="tab-duel" class="tabpane">
   <div class="card">
-    <div class="card-h"><h2>스크림</h2></div>
-    <div id="s-slot">
-    <div id="m-shared">
-    <div class="row wrap gap settings">
-      <label class="grow">팀 A <select id="m-a"></select></label>
-      <label class="grow">팀 B <select id="m-b"></select></label>
-      <label>시즌
-        <select id="m-year"><option value="0">2026</option><option value="1">2027</option><option value="2">2028</option><option value="3">2029</option></select>
-      </label>
-      <button id="m-reset" class="reset" title="두 팀의 로스터, 조합, 공수 계획과 결과를 처음 상태로">초기화</button>
-    </div>
+    <div class="card-h"><h2>1대1 스크림</h2></div>
+    <div id="d-slot"></div>
     <div class="tacbox">
       <div class="row wrap gap settings">
         <label>전술 적용
@@ -188,10 +180,34 @@
       <div id="m-mapinfo" class="muted"></div>
       <div class="tac-grid" id="m-tac-body"></div>
     </div>
-    </div>
-    </div>
     <div class="subsec">
-      <h3>스크림</h3>
+      <div class="row wrap gap settings">
+        <label>맵 <select id="d-smap"></select></label>
+        <label>맵마다 <select id="d-sn"><option value="20">20판</option><option value="100" selected>100판</option><option value="300">300판</option></select></label>
+        <button id="d-scrim" class="primary">팀 A vs 팀 B 스크림</button>
+      </div>
+    </div>
+    <div class="row gap" style="margin-top:10px"><span id="d-msg" class="muted"></span></div>
+  </div>
+  <div id="d-out"></div>
+</section>
+
+<!-- ===================== 3-2. 스크림 ===================== -->
+<section id="tab-scrim" class="tabpane">
+  <div class="card">
+    <div class="card-h"><h2>스크림</h2></div>
+    <div id="s-slot"><div id="m-teams">
+    <div class="row wrap gap settings">
+      <label class="grow">팀 A <select id="m-a"></select></label>
+      <label class="grow">팀 B <select id="m-b"></select></label>
+      <label>시즌
+        <select id="m-year"><option value="0">2026</option><option value="1">2027</option><option value="2">2028</option><option value="3">2029</option></select>
+      </label>
+      <button id="m-reset" class="reset" title="두 팀의 로스터, 조합, 공수 계획과 결과를 처음 상태로">초기화</button>
+    </div>
+    </div></div>
+    <div class="subsec">
+      <h3>권역 스크림</h3>
       <div class="row wrap gap settings">
         <label>상대 <select id="m-sopp"></select></label>
         <label>맵 <select id="m-smap"></select></label>
@@ -340,8 +356,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261204130255";</script>
-<script src="engine/sim_core.js?v=20261204130255"></script>
-<script src="js/app.js?v=20261204130255"></script>
+<script>window.VCT_VER = "20261204132655";</script>
+<script src="engine/sim_core.js?v=20261204132655"></script>
+<script src="js/app.js?v=20261204132655"></script>
 </body>
 </html>

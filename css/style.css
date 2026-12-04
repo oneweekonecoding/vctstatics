@@ -309,3 +309,11 @@ table.dmat td, table.dmat th { white-space: nowrap; }
 .pchip button.small { padding: 0 5px; min-height: 0; margin-left: 2px; }
 .cmpgrid { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 760px) { .cmpgrid { grid-template-columns: 1fr; } }
+
+/* 종합 요약 (coach notes) */
+.coach .cnote { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; margin: 6px 0; border-radius: 8px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); line-height: 1.55; }
+.coach .ctag { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; color: #fff; background: var(--c); white-space: nowrap; }
+.coach .cnote.good { --c: #2fa36b; } .coach .cnote.bad { --c: #e5484d; } .coach .cnote.warn { --c: #d98a1c; }
+.coach .cnote.info { --c: #3b82f6; } .coach .cnote.comp { --c: #8b5cf6; } .coach .cnote.star { --c: #c9a227; }
+details.fn summary { cursor: pointer; color: var(--text-secondary); }
+details.fn[open] summary { margin-bottom: 4px; }
