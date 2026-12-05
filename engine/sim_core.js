@@ -209,6 +209,9 @@ function createSim(data, cfg) {
   const MKB = [0, 0, 50, 100, 150, 200];            // multi-kill bonus
   function newLine(p) { return { id: p.id, name: p.name, role: p.role, agent: AG[p.ag] ? AG[p.ag].en : null, rounds: 0, k: 0, d: 0, a: 0, fk: 0, fd: 0, hs: 0, dmg: 0, cs: 0, kast: 0, mk: [0, 0, 0, 0, 0, 0], clutchW: 0 }; }
 
+  /* opts.explore (0 or 1): that team picks its attack site, attack pattern and defence pattern (a stack on a random site)
+     uniformly at random each round, whatever its plan says, so the round win rate of each choice can be compared fairly
+     (the other team plays its own plan). Used by the web app's tactics analysis. */
   function simulateMap(A, B, opts) {
     opts = Object.assign({ map: "Ascent", startAtk: R() < 0.5 ? 0 : 1, form: null }, opts || {});
     applyComp(A, opts.map); applyComp(B, opts.map);
@@ -237,10 +240,11 @@ function createSim(data, cfg) {
       if (names) {
         const M = MP[opts.map], nS = names.length, sd = M.sites, ta = tacOf(T[atk], opts.map) || {}, td = tacOf(T[def], opts.map) || {};
         const aAuto = ta.ap === "auto", dAuto = td.dp === "auto" && !td.def;
-        site = chooseSite(T[atk], opts.map, names, aAuto ? obs[def] : null);
-        if (dAuto) ({ dp, setup } = autoDef(T[def], opts.map, obs[atk]));
+        site = opts.explore === atk ? pick(names) : chooseSite(T[atk], opts.map, names, aAuto ? obs[def] : null);
+        if (opts.explore === def) { dp = pick(DPAT); setup = dp === "stack" ? pick(names) : ""; }
+        else if (dAuto) ({ dp, setup } = autoDef(T[def], opts.map, obs[atk]));
         else { setup = defSetup(T[def], opts.map, names); dp = defPat(T[def], opts.map, setup); }
-        ap = aAuto ? autoAtk(T[atk], opts.map, site, obs[def]) : atkPat(T[atk], opts.map, site);
+        ap = opts.explore === atk ? pick(APAT.filter(x => x !== "split" || nS !== 2 || (M.mid_to || []).includes(site))) : aAuto ? autoAtk(T[atk], opts.map, site, obs[def]) : atkPat(T[atk], opts.map, site);
         /* both sides see what was played once the round is over */
         obs[atk].ap[ap] = (obs[atk].ap[ap] || 0) + 1; obs[atk].site[site] = (obs[atk].site[site] || 0) + 1;
         obs[def].dp[dp] = (obs[def].dp[dp] || 0) + 1; obs[def].nD++; if (setup) obs[def].stack[setup] = (obs[def].stack[setup] || 0) + 1;
