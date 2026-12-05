@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261205135107">
+<link rel="stylesheet" href="css/style.css?v=20261205145755">
 </head>
 <body>
 <header class="top">
@@ -25,7 +25,6 @@
   <button class="tab" data-tab="duel" role="tab">1대1 스크림</button>
   <button class="tab" data-tab="scrim" role="tab">스크림</button>
   <button class="tab" data-tab="db" role="tab">선수 DB</button>
-  <button class="tab" data-tab="about" role="tab">측정 방법</button>
 </nav>
 
 <div id="loading" class="loading">데이터를 불러오는 중...</div>
@@ -104,7 +103,7 @@
         <select id="o-po"><option value="0">없음</option><option value="4">상위 4팀</option><option value="6" selected>상위 6팀</option><option value="8">상위 8팀</option></select>
       </label>
       <label>팀 조합당 측정 맵 수
-        <select id="o-maps"><option value="1000" selected>1,000맵 (약 1분)</option><option value="2000">2,000맵 (약 2분)</option><option value="3000">3,000맵 (정밀, 약 3분)</option></select>
+        <select id="o-maps"><option value="2000" selected>2,000맵 (약 2분)</option><option value="3000">3,000맵 (약 3분)</option><option value="5000">5,000맵 (정밀, 약 5분)</option></select>
       </label>
     </div>
     <div class="row gap">
@@ -184,7 +183,7 @@
     <div class="subsec">
       <div class="row wrap gap settings">
         <label>맵 <select id="d-smap"></select></label>
-        <label>맵마다 <select id="d-sn"><option value="1000" selected>1,000판</option><option value="2000">2,000판</option><option value="5000">5,000판 (정밀)</option></select></label>
+        <label>맵마다 <select id="d-sn"><option value="2000" selected>2,000판</option><option value="5000">5,000판</option><option value="10000">10,000판 (정밀)</option></select></label>
         <button id="d-scrim" class="primary">팀 A vs 팀 B 스크림</button>
       </div>
     </div>
@@ -212,7 +211,7 @@
       <div class="row wrap gap settings">
         <label>상대 <select id="m-sopp"></select></label>
         <label>맵 <select id="m-smap"></select></label>
-        <label>맵마다 <select id="m-sn"><option value="1000" selected>상대마다 1,000판</option><option value="2000">상대마다 2,000판</option><option value="3000">상대마다 3,000판 (정밀)</option></select></label>
+        <label>맵마다 <select id="m-sn"><option value="2000" selected>상대마다 2,000판</option><option value="3000">상대마다 3,000판</option><option value="5000">상대마다 5,000판 (정밀)</option></select></label>
         <button id="m-scrim" class="primary">스크림 돌리기</button>
       </div>
     </div>
@@ -256,94 +255,6 @@
   </div>
 </section>
 
-<!-- ===================== 5. 측정 방법 ===================== -->
-<section id="tab-about" class="tabpane">
-  <div class="card prose">
-    <h2>측정 방법</h2>
-    <h3>1. 입력 데이터</h3>
-    <ul>
-      <li>선수 2,344명의 2023~2026 대회별 실제 기록(vlr.gg, Liquipedia 공개 기록) 3,325건. 최근 대회와 국제전일수록 가중치가 큽니다.</li>
-      <li>맵 수가 적은 선수는 같은 리그 등급 평균 쪽으로 당깁니다(축소 추정). 당기는 세기는 같은 선수의 대회 간 기록 변동으로 측정했습니다(<span id="k-maps"></span>맵 분량).</li>
-      <li>실제 기록이 없는 선수는 <b>추정</b> 표시가 붙고 평균 기록으로 계산됩니다.</li>
-      <li><b>레이팅.</b> 사이트의 레이팅은 vlr.gg 레이팅입니다. 선수의 기록 레이팅에 팀 성적 보정, 표본 보정, 2부 환산, 권역 보정, 포지션 보정을 거친 값이고, 엔진의 교전 실력도 이 레이팅을 기준으로 정합니다. 포지션 보정은 주 역할별 고정 가산점입니다: 척후대 +0.025, 전략가 +0.015, 감시자와 플렉스 +0.010, 타격대 0 (vlr.gg 레이팅은 킬과 피해 비중이 커서 지원 역할이 낮게 나오는 점을 보정).</li>
-      <li><b>경력과 대회별 기록.</b> 선수 상세의 팀 경력은 vlr.gg 선수 페이지(현재 팀, 이전 팀)에서, 대회별 레이팅은 vlr.gg 대회 통계 페이지(2023~2026 VCT, 국제전, Challengers <span id="ev-n"></span>개 대회)에서 가져왔습니다. Liquipedia 데이터(<code>tools/raw/liquipedia_raw.json</code>)가 있으면 <code>tools/merge_liquipedia.py</code>가 두 출처를 대조합니다. 같은 사람인지는 두 경력에 겹치는 팀이 있는지로 확인하고, 확인된 페이지에서만 생년월일과 일 단위 입단/탈단 날짜를 가져옵니다. 합류 시점이 1개월 넘게 다르면 "날짜 불일치"로 표시합니다.</li>
-      <li><b>요원.</b> 팀마다 모든 맵 공통 또는 맵별로 선수의 요원을 정할 수 있습니다. 정한 요원의 숙련도(실제 사용 기록 기반)가 낮으면 교전 실력이 떨어집니다. 정하지 않은 선수는 숙련도가 높은 요원을 겹치지 않게 고릅니다.</li>
-    </ul>
-    <h3>2. 소속팀 성적 보정</h3>
-    <ul>
-      <li>vlr.gg 대회 페이지에서 선수별로 그 대회 소속팀과 그 팀의 맵 전적을 모았습니다.</li>
-      <li>같은 선수가 팀 성적이 좋았던 대회와 나빴던 대회에서 기록이 얼마나 달라지는지(선수 내부 기울기)를 지표마다 따로 계산했습니다.</li>
-      <li>기울기 중 선수 자신이 팀 성적을 만든 몫(5명 중 1명, 20%)은 빼고, 선수마다 소속팀 맵 승률이 평균(50%)에서 벗어난 정도(최근 대회일수록 가중)에 나머지 기울기를 곱해 기록에서 뺐습니다. 강팀 덕을 본 기록은 내려가고 약팀에서 낸 기록은 올라갑니다. 엔진은 보정 후 값을 씁니다.</li>
-    </ul>
-    <div class="scroll"><table class="data compact" id="ctx-table"></table></div>
-    <h3>3. 권역 보정과 2부 환산</h3>
-    <ul>
-      <li><b>권역.</b> 선수 기록은 자기 리그 안에서 낸 것이라, 같은 레이팅 1.05라도 권역마다 값어치가 다릅니다. 2023~2026 마스터스와 챔피언스 <span id="rg-series"></span>경기(<span id="rg-maps"></span>맵)에서 서로 다른 권역 팀끼리의 맵 결과를 모았습니다.</li>
-      <li>그 대회에 뛴 다섯 명의 현재 레이팅으로 엔진이 예상하는 맵 승률과 실제 결과의 차이를 권역별 보정값 하나로 맞췄습니다(최근 대회일수록 가중, 네 권역 평균 0). 보정값은 선수가 기록을 낸 권역(2026 소속 리그)을 따라가므로, 다른 권역 팀으로 옮긴 선수도 원래 권역 보정을 그대로 가집니다.</li>
-      <li><b>2부.</b> 2부 기록은 실제로 2부에서 1부로 올라간 선수들(<span id="t2-n"></span>명)의 다음 해 1부 기록으로 환산합니다. 같은 기간 1부에 계속 있던 선수들의 해마다 변화와 비교해, 승격 선수가 운 좋은 시즌 뒤에 뽑힌 효과를 뺍니다. 그 위에 2부 출신 권역별 차이를 더합니다.</li>
-    </ul>
-    <div class="scroll"><table class="data compact" id="rg-table"></table></div>
-    <div class="scroll"><table class="data compact" id="t2-table"></table></div>
-    <p class="muted" id="t2-reg"></p>
-    <h3>4. 맵별 기록</h3>
-    <ul>
-      <li><b>맵별 공수 균형.</b> vlr.gg 팀 기록 페이지의 2025년 7월 이후 VCT 팀 경기(<span id="mm-games"></span>맵)에서 맵마다 수비 라운드 승률을 구했습니다. 엔진은 맵마다 이 승률이 나오도록 수비 보정을 따로 씁니다.</li>
-      <li><b>팀의 맵 강약.</b> 팀의 맵별 라운드 승률에서 전체 라운드 승률을 뺀 값입니다. 같은 팀의 같은 맵을 반기별로 나눠 비교한 상관은 <span id="mm-r"></span>이고, 이 신뢰도(<span id="mm-rel"></span>)를 곱해 줄인 값만 반영합니다. 지금 로스터 중 그 경기를 뛴 선수 비율만큼만 적용하므로, 선수를 바꾸면 맵 강약도 줄어듭니다.</li>
-      <li><b>선수의 맵 강약.</b> 선수마다 맵별 레이팅과 전체 레이팅의 차이를 2025년과 2026년으로 나눠 비교했습니다(둘 다 150라운드 이상, <span id="mm-pn"></span>쌍). 상관이 <span id="mm-pr"></span>여서 해마다 유지되는 특성으로 볼 수 없어, 선수 단위 맵 보정은 0으로 두었습니다.</li>
-    </ul>
-    <div class="scroll"><table class="data compact" id="map-table"></table></div>
-    <h3>5. 맵 구조, 요원 스킬, 공격과 수비 전술</h3>
-    <ul>
-      <li><b>맵 구조.</b> VCT MANAGE 2.0의 맵 격자(미니맵을 48x48 칸으로 옮긴 것, 벽, Bind의 단방향 순간이동기 포함)에서 최단 이동 거리를 재서 구했습니다. 설치 지점은 Haven과 Lotus만 3곳(A, B, C)이고 나머지는 2곳입니다. 공격로는 지점마다의 메인과 미드(있는 맵만, Bind는 미드 없음)이고, 미드에서 메인이나 다른 지점을 거치지 않고 갈 수 있는 지점을 따로 표시합니다. 한 칸은 약 3m, 이동 속도는 초당 6.75m로 잡아 거리를 초로 바꿨습니다(가정).</li>
-      <li><b>컨택 위치.</b> 양 팀이 스폰에서 같은 속도로 걸을 때 공격로에서 처음 마주치는 지점을, 공격 팀이 그 공격로의 지점까지 가는 거리에 대한 비율로 나타냅니다. 낮을수록 수비가 공격로 앞쪽에서 먼저 막을 수 있습니다.</li>
-      <li><b>맵 특징과 요원 선택.</b> 특수 요소는 공식 맵 소개(playvalorant.com/ko-kr/maps, 맵 이름에 마우스를 올리면 원문)를 기준으로 정리했습니다. 공격 라운드 승률과 요원 선택률은 vlr.gg 대회 요원 통계(2025년 이후 VCT <span id="mp-n"></span>개 대회)에서 구했습니다.</li>
-      <li><b>요원 스킬.</b> 공식 한국어 요원 페이지(playvalorant.com/ko-kr/agents)의 스킬 설명에서 낱말 규칙으로 태그를 붙이고(예: "시야를 차단" 연막, "실명" 섬광, "위치를 드러" 정찰, "함정" 설치형 감시), VCT MANAGE 2.0의 스킬 표에서 키(C/Q/E/X)와 스킬 종류를 가져와 태그에 더했습니다. 그 뒤 바뀐 스킬(하버의 폭풍 쇄도 등)은 공식 설명만 씁니다. 기본 스킬은 1, 궁극기는 0.35로 셉니다.</li>
-      <li><b>라운드마다.</b> 공격 팀이 사이트와 공격 방식(디폴트, 러시, 꼬리 운영, 양각 진입, 컨택, 페이크)을, 수비 팀이 수비 방식(홀딩, 리테이크, 전진 수비, 한 지점 스택)을 정합니다. 교전에 더해지는 것: (1) 공격 지점의 수비 인원이 고른 배치보다 적거나 많은 만큼, (2) 다른 지점 수비가 오는 시간(맵 구조에서 잰 값, 그 맵 평균과의 차이), (3) 조합 유틸: 설치 전에는 공격 진입 유틸 대 수비 지점 유지 유틸, 설치 후에는 공격 설치 후 유틸 대 수비 리테이크 유틸(그 맵 프로 평균 조합과의 차이, 연막은 지점 공격로 수 + 1개까지), (4) 공격 방식 대 수비 방식 상성(VCT MANAGE 2.0의 상성표). 방식은 (2), (3)의 비중도 바꿉니다: 러시는 회전 시간 비중이 크고 유틸 비중이 작으며, 양각 진입은 두 번째 공격로가 있는 지점에서만 되고 연막 1개를 더 쓰며 수비 유지 유틸을 약하게 하고, 컨택은 정찰 비중이, 리테이크는 리테이크 유틸 비중이 큽니다.</li>
-      <li><b>자동 방식.</b> 공격 방식이나 수비 방식을 자동으로 두면 그 팀은 라운드마다 그 맵에서 상대가 앞 라운드에 쓴 방식과 사이트를 세어(처음에는 디폴트, 홀딩, 고른 사이트로 가정) 상성표 기대값이 큰 방식을 고릅니다. 고정되지 않도록 기대값 차이에 비례한 확률로 고릅니다(소프트맥스, 온도 0.8). 공격은 회전 시간이 긴 지점에서 러시, 정찰이 많은 조합에서 컨택, 연막이 많은 조합에서 페이크 쪽으로 조금 기울고, 상대가 자주 스택한 지점을 덜 갑니다. 수비는 상대가 가장 많이 간 지점의 스택을 함께 따지며, 그 지점에 더 서는 인원과 다른 지점에서 빠지는 인원을 상성표 단위로 바꿔 비교합니다. 아래 표의 자동 행과 열이 그 결과입니다.</li>
-      <li><b>바이퍼.</b> 연막 요원이지만 실제 운용(설치형 장벽과 독 구름으로 지점 유지)에 맞춰 감시자로 집계합니다. 자동 조합은 역할 4개를 채우려 하므로 바이퍼와 다른 전략가를 함께 고를 수 있습니다.</li>
-      <li><b>추정값.</b> 네 항목의 크기(지점 인원 1명당, 회전 1초당, 유틸 1점당, 상성표 1단위당)는 실제 사이트별 기록이 없어 아래 표 수준이 되도록 정했습니다. 디폴트 대 홀딩, 고른 사이트 선택에서는 지점과 상성 항목의 평균이 0이 되고, 유틸 항목 때문에 맵별 수비 라운드 승률이 움직인 만큼(<span id="tc-shift"></span>)은 엔진 수비 보정에서 되돌려, 맵별 공수 균형은 실제 기록에 맞춰져 있습니다.</li>
-    </ul>
-    <div class="scroll"><table class="data compact" id="mp-table"></table></div>
-    <div class="scroll"><table class="data compact" id="sk-table"></table></div>
-    <div class="scroll"><table class="data compact" id="tc-table"></table></div>
-    <p class="muted">공격 방식과 수비 방식의 조합별 공격 라운드 승률 변화(%p, 디폴트 대 홀딩 기준, 같은 로스터끼리 맵 풀 전체). 스택은 공격 사이트를 고르게 고를 때 한 지점에 집중한 경우입니다. 자동은 상대 쪽 방식을 보고 라운드마다 고르는 경우입니다.</p>
-    <div class="scroll"><table class="data compact" id="pt-table"></table></div>
-    <h3>6. 라운드 엔진</h3>
-    <ul>
-      <li>맵마다 라운드를 하나씩 진행합니다. 경제(피스톨, 에코, 하프, 풀바이), 1대1 교전, 트레이드, 스파이크 설치와 해체, 열세일 때의 세이브를 처리합니다.</li>
-      <li>교전 승률은 두 선수 실력 차이의 로지스틱 함수입니다. 실력은 0.75 x 선수의 레이팅(vlr.gg 기준, 보정 후, OVR 단위)에 기록에서 계산한 능력치 10개(조준 HS%, 화력 ADR, 킬 결정력 KPR, 생존 DPR, 진입 FK/FD, 팀 지원 APR, 라운드 기여 KAST, 안정성 대회별 기복, 큰 경기 국제전 성적, 요원 폭)를 더한 값입니다. 능력치는 1부 평균이 50, 평균 +-2.2 표준편차가 0과 100이고, 가중치는 측정 결과가 실제 기록과 가장 잘 맞도록 tools/fit_pow.js로 맞췄습니다. 1대다 상황은 생존과 큰 경기, 권역이 다른 팀끼리의 경기는 큰 경기 차이, 숙련도가 낮은 요원의 불이익은 요원 폭으로 조정합니다.</li>
-      <li>라운드 첫 교전은 두 선수의 실제 FK/FD 비율로, 그 뒤 교전에 누가 나서는지는 실제 라운드당 킬+데스의 제곱 비율로, 헤드샷은 실제 HS%로, 어시스트는 실제 APR로 정합니다. ACS는 피해량에 킬 보너스를 더하고, 선수의 실제 ACS와 ADR의 차이(멀티킬, 오프닝 킬 가치)를 맞춰 줍니다. KAST도 같은 방식으로, 엔진이 킬, 어시스트, 데스로 만드는 KAST와 선수의 실제 KAST 차이만큼 라운드마다 확률로 보정하고, 목표를 1부 평균 쪽으로 17% 당겨 선수 간 편차를 실제와 맞춥니다.</li>
-      <li>컨디션 난조나 연승 보너스 같은 게임 규칙, 감독 보정, 팀 명성 보정, 국제전 출전 가산점은 쓰지 않습니다. 결과의 차이는 선수 기록과 라운드 안의 우연에서만 나옵니다.</li>
-    </ul>
-    <h3>7. 엔진 검증</h3>
-    <p>2026 1부 48팀이 같은 권역 팀과 12맵씩 붙는 측정을 돌려(실제 기록도 같은 권역 안에서 낸 것), 선수별 측정값과 실제 기록(팀 성적 보정과 축소 추정 후)을 비교한 결과입니다. 교전 스케일은 측정값의 선수 간 편차가 실제 편차와 같아지는 값(130)으로 정했습니다.</p>
-    <div class="scroll"><table class="data compact" id="cal-table"></table></div>
-    <p class="muted">다시 돌리려면 저장소에서 <code>sh tools/build_all.sh</code> (선수 레이팅, 맵, 권역, 엔진 검증을 순서대로 다시 만듭니다)</p>
-    <h3>8. 시즌 측정</h3>
-    <ul>
-      <li>리그의 모든 팀 조합마다 라운드 엔진으로 지정한 맵 수(맵 풀 7개를 돌아가며)를 돌려 맵 승률을 잽니다. 개인 기록도 이 경기들에서 모읍니다.</li>
-      <li>그 맵 승률로 리그 전체를 20,000번 진행해 순위, 플레이오프 진출, 우승 확률을 셉니다. 동률은 맵 득실, 그다음 무작위로 가립니다.</li>
-      <li>맵 승률 옆의 95% 범위는 측정 맵 수에서 오는 표본 오차입니다. 맵 수를 늘리면 좁아집니다.</li>
-    </ul>
-    <h3>9. 몇 년 뒤 시즌</h3>
-    <ul>
-      <li>생년월일이 확인된 선수는 나이별 성장 한도(21세 이하 연 +8 ~ 28세 이상 0)와 노화 하락(25세부터 연 0.3, 29세 이상 2.6~4.0, 엔진 점수 기준)을 적용합니다. 24세 이하는 최근 추세가 평평해도 최소 성장 여유를 갖습니다. 3년 동안 레이팅으로 20세 이하는 평균 +0.092, 29세 이상은 평균 -0.087 바뀝니다. 성장 한도는 최근 시즌 레이팅 추세로 정한 상한까지입니다.</li>
-      <li>생년월일이 없는 선수(주로 2부)는 레이팅을 그대로 둡니다.</li>
-      <li>이적, 은퇴, 메타 변화는 반영하지 않습니다. 같은 해의 다른 팀에도 같은 규칙을 적용합니다.</li>
-    </ul>
-    <h3>10. 한계</h3>
-    <ul>
-      <li>선수 기록은 과거 소속 팀에서 낸 기록이 섞여 있어, 팀 전력과 개인 기록이 완전히 분리되지 않습니다.</li>
-      <li>팀의 맵 강약은 측정된 신뢰도가 낮아 효과가 작습니다(라운드 승률 기준 1%p 안팎). 맵 픽밴은 하지 않고 맵 풀을 돌아가며 씁니다.</li>
-      <li>Liquipedia는 클라우드 서버 접속을 막습니다. 생년월일과 정확한 경력 날짜는 개인 PC에서 <code>tools/fetch_liquipedia.py</code>를 실행해 받은 데이터가 저장소에 올라온 만큼만 반영됩니다.</li>
-      <li>vlr.gg 레이팅 공식은 공개되어 있지 않습니다. 측정 경기의 레이팅은 2025~2026 대회 기록 <span id="rf-n"></span>건에 맞춘 식(KPR, 라운드당 데스, ADR, KAST, APR, FK/FD, 설명력 R2 <span id="rf-r2"></span>, 오차 <span id="rf-e"></span>)으로 계산합니다.</li>
-      <li>빈 자리는 평균 기록의 대체 선수(1부 하위권 수준)로 채웁니다.</li>
-      <li>요원 숙련도가 교전 실력에 주는 영향(숙련도 60 기준, 12당 실력 1)은 엔진 규칙이며 실제 기록으로 맞춘 값이 아닙니다. 예: Paper Rex가 Lotus에서 Gen.G를 상대로 모두 주 역할이 아닌 요원을 쓰면 맵 승률이 71.0%에서 63.6%로 내려갑니다. 조합 구성의 효과는 5번의 유틸 항목으로 들어가며, 그 크기 역시 실제 사이트별 기록으로 맞춘 값이 아닙니다.</li>
-      <li>권역 보정은 같은 권역 선수 모두에게 같은 값이라, 한 리그 안의 순위에는 영향이 없고 다른 권역 선수를 데려오거나 권역끼리 비교할 때 차이를 만듭니다. 중국은 국제전 표본이 적어 오차 범위가 가장 큽니다.</li>
-    </ul>
-    <p class="muted">팬이 만든 비공식 도구입니다. VALORANT와 VCT는 Riot Games의 상표입니다.</p>
-  </div>
-</section>
 </main>
 
 <div id="modal" class="modal" hidden>
@@ -356,8 +267,8 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261205135107";</script>
-<script src="engine/sim_core.js?v=20261205135107"></script>
-<script src="js/app.js?v=20261205135107"></script>
+<script>window.VCT_VER = "20261205145755";</script>
+<script src="engine/sim_core.js?v=20261205145755"></script>
+<script src="js/app.js?v=20261205145755"></script>
 </body>
 </html>

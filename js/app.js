@@ -183,7 +183,7 @@ function initUI() {
     if (e.target.closest("[data-dbck]")) return;
     const pn = e.target.closest("[data-pid]"); if (pn) { openPlayer(pn.dataset.pid); return; }
   });
-  initTips(); renderCal();
+  initTips();
   selectTeam(EDITS.size ? [...EDITS.keys()][0] : "prx"); $("o-league").value = "VCT:PA";
   fillTeamSelects(); $("m-a").value = "prx"; $("m-b").value = "sen"; oppToLeague();
   renderDB(); renderTac(); renderRoleFix(); renderShapes();
@@ -587,7 +587,7 @@ function boxTable(el, lines, team, perMap, showReal) {
         "</td><td>" + L.hsPct + "%" + real(L.id, "hs", v => fx(v, 0) + "%") + "</td><td>" + (perM ? fx(L.fk / m, 2) + " / " + fx(L.fd / m, 2) : L.fk + " / " + L.fd) + real(L.id, "fkfd", v => "비율 " + fx(v, 2)) +
         "</td><td>" + fx(L.kpr, 2) + real(L.id, "kpr", v => fx(v, 2)) + "</td><td>" + fx(L.apr, 2) + real(L.id, "apr", v => fx(v, 2)) + "</td><td>" + (perM ? fx(multi / m, 2) : multi) +
         "</td><td><b>" + fx(L.rating, 2) + "</b>" + real(L.id, "r", v => fx(v, 2)) + "</td><td>" + gradeBadge(L.rating, m) + "</td></tr>";
-    }).join("") + '<tr class="teamrow"><td>팀 평균</td><td class="l"></td><td></td><td></td><td><b>' + fx(teamAcs(rows), 0) + '</b></td><td colspan="7"></td><td><b>' + fx(teamRt(rows), 2) + "</b></td><td>" + gradeBadge(teamRt(rows), m) + "</td></tr></tbody>" + '<caption style="caption-side:bottom;text-align:left" class="muted"><details class="fn"><summary>* 레이팅, ** 등급 설명</summary>* 레이팅은 vlr.gg 레이팅을 실제 기록으로 맞춘 식(KPR, 데스, ADR, KAST, APR, FK/FD)으로 계산. ' + (showReal ? "회색 숫자는 2023~26 실제 기록 가중 평균. " : "") + "요원은 팀 요원 조합 설정(설정 안 한 선수는 숙련도 순 자동). 여러 맵을 합친 표는 마지막 맵의 요원. ** 등급은 시뮬 레이팅을 같은 맵 수에서 나올 수 있는 분포와 비교한 것(S 상위 약 7%, A 16%, B 27%, C 27%, D 16%, F 하위 7%). 맵 1판은 흔들림이 커서 같은 레이팅이라도 여러 맵 평균보다 낮은 등급이 나옵니다.</details></caption>";
+    }).join("") + '<tr class="teamrow"><td>팀 평균</td><td class="l"></td><td></td><td></td><td><b>' + fx(teamAcs(rows), 0) + '</b></td><td colspan="7"></td><td><b>' + fx(teamRt(rows), 2) + "</b></td><td>" + gradeBadge(teamRt(rows), m) + "</td></tr></tbody>" + '<caption style="caption-side:bottom;text-align:left" class="muted"><details class="fn"><summary>* 표 설명</summary>* ' + (showReal ? "회색 숫자는 실제 기록. " : "") + "요원은 팀 요원 조합 설정(설정 안 한 선수는 자동). 여러 맵을 합친 표는 마지막 맵의 요원. ** 등급: S 상위 약 7%, A 16%, B 27%, C 27%, D 16%, F 하위 7%.</details></caption>";
 }
 
 /* ------------------------------------------------------------------ charts */
@@ -690,54 +690,6 @@ function initTips() {
   });
   window.addEventListener("scroll", () => { if (!tip.hidden) tip.hidden = true; }, { passive: true });
 }
-function renderTacAbout() {
-  const MP = DATA.map_profile.maps, SK = DATA.agent_skills, tc = DATA.tactics_check || {};
-  $("mp-n").textContent = DATA.map_profile.events;
-  $("mp-table").innerHTML = "<thead><tr><th class='l'>맵</th><th class='l'>설치 지점</th><th class='l'>공격로 (컨택 위치)</th><th class='l'>미드에서 가는 지점</th><th class='l'>다른 지점 수비가 오는 시간</th><th class='l'>공격 스폰에서 지점까지</th><th class='l'>특수 요소</th><th>VCT 맵 수</th><th>공격 라운드 승률</th><th class='l'>많이 쓴 요원</th>" + UKEYS.map(k => "<th>" + TAGKO[k] + "</th>").join("") + "</tr></thead><tbody>" +
-    DATA.maps.all.map(m => { const M = MP[m]; if (!M) return ""; const SS = Object.entries(M.sites);
-      return "<tr><td class='l' data-tip=\"" + esc(M.desc || "") + "\">" + m + (DATA.maps.pool.includes(m) ? "" : " <span class='badge'>풀 밖</span>") + "</td><td class='l'>" + SS.length + "곳 (" + SS.map(x => x[0]).join(", ") + ")</td><td class='l'>" +
-        M.lanes.map(l => (l.lane === "Mid" ? "미드" : l.lane + " 메인") + " " + Math.round(l.contact * 100) + "%").join(", ") + "</td><td class='l'>" + (M.mid_to.length ? M.mid_to.join(", ") : SS.length === 3 ? "B 메인이 가운데" : "미드 없음") + "</td><td class='l'>" + SS.map(([x, v]) => x + " " + fx(v.rot, 1)).join(", ") + "초</td><td class='l'>" + SS.map(([x, v]) => x + " " + fx(v.atk, 1)).join(", ") + "초</td><td class='l'>" + M.mech.map(esc).join(", ") + "</td><td>" + (M.games || "-") + "</td><td>" + (M.atk != null ? pct(M.atk) : "-") +
-        "</td><td class='l'>" + Object.entries(M.picks).slice(0, 5).map(([g, x]) => { const a = AG.find(z => z.en === g); return (a ? a.ko : g) + " " + Math.round(x * 100); }).join(", ") + "</td>" + UKEYS.map(k => "<td>" + fx(M.util[k] || 0, 1) + "</td>").join("") + "</tr>"; }).join("") + "</tbody>";
-  const pd = Object.keys(DPKO).concat(tc.pat && tc.pat.default.auto != null ? ["auto"] : []), pa = Object.keys(APKO).concat(tc.pat && tc.pat.auto ? ["auto"] : []);
-  if (tc.pat) $("pt-table").innerHTML = "<thead><tr><th class='l'>공격 \\ 수비</th>" + pd.map(k => "<th>" + patKo(DPKO, k) + "</th>").join("") + "</tr></thead><tbody>" +
-    pa.map(a => "<tr><td class='l'>" + patKo(APKO, a) + "</td>" + pd.map(d => { const v = tc.pat[a][d]; return "<td" + (v >= 0.02 ? " class='pos'" : v <= -0.02 ? " class='neg'" : "") + ">" + (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "</td>"; }).join("") + "</tr>").join("") + "</tbody>";
-  $("sk-table").innerHTML = "<thead><tr><th class='l'>요원</th><th class='l'>역할</th><th class='l'>스킬과 태그 (마지막이 궁극기)</th><th class='l'>합계</th></tr></thead><tbody>" +
-    AG.map(a => { const v = SK[a.en]; if (!v) return ""; return "<tr><td class='l'>" + esc(a.ko) + "</td><td class='l'>" + ROLE[a.role] + "</td><td class='l'>" + v.abilities.map(b => '<span data-tip="' + esc(b.desc) + '">' + (b.key ? b.key + " " : "") + esc(b.name) + "</span>" + (b.tags.length ? " <span class='muted'>[" + b.tags.map(t => TAGKO[t]).join(", ") + "]</span>" : "")).join(" / ") +
-      "</td><td class='l muted'>" + Object.entries(v.util).sort((x, y) => y[1] - x[1]).map(([k, x]) => TAGKO[k] + " " + fx(x, 1)).join(", ") + "</td></tr>"; }).join("") + "</tbody>";
-  const sg = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%p";
-  if (tc.stack_hit != null) $("tc-table").innerHTML = "<thead><tr><th class='l'>상황 (같은 로스터끼리, 공격 팀 기준)</th><th>공격 라운드 승률 변화</th></tr></thead><tbody>" +
-    [["수비가 집중한 지점을 공격 (Bind)", tc.stack_hit], ["수비가 다른 지점에 집중했을 때 공격 (Bind)", tc.stack_miss], ["회전이 가장 빠른 B만 공격 (Haven)", tc.haven_B], ["타격대 5명 조합으로 공격, 연막 1개 (Bind)", tc.no_smoke], ["감시자 5명 조합으로 공격 (Bind)", tc.trap_comp], ["Bind 프로 대표 조합으로 공격 (선수 숙련도 무시)", tc.pro_comp]]
-      .map(([k, v]) => "<tr><td class='l'>" + k + "</td><td><b>" + sg(v) + "</b></td></tr>").join("") + "</tbody>";
-  if (tc.def_rate_shift) $("tc-shift").textContent = Object.entries(tc.def_rate_shift).map(([m, v]) => m + " " + sg(v)).join(", ");
-}
-function renderCal() {
-  const mm = DATA.mapmeta, br = DATA.build_report || {}, rg = DATA.regions, rf = DATA.rating_formula;
-  $("ev-n").textContent = DATA.build_report.events_n || "-";
-  $("rf-n").textContent = rf.n.toLocaleString(); $("rf-r2").textContent = rf.r2.toFixed(3); $("rf-e").textContent = "+/-" + rf.rmse.toFixed(3);
-  $("k-maps").textContent = br.shrink_k_maps ? "1부 " + br.shrink_k_maps["1"] + ", 2부 " + br.shrink_k_maps["2"] : "-";
-  $("rg-series").textContent = rg.series; $("rg-maps").textContent = rg.maps; $("t2-n").textContent = br.t2_movers;
-  const RN = ["AM", "EM", "PA", "CN"], sg = (v, d) => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(d);
-  $("rg-table").innerHTML = "<thead><tr><th class='l'>권역</th><th>국제전 맵 전적</th><th>보정 없이 예상한 승</th><th>보정 (레이팅)</th><th>오차 범위 (레이팅)</th></tr></thead><tbody>" +
-    RN.map(r => { const x = rg.region[r]; return "<tr><td class='l'>" + REGNAME[r] + "</td><td>" + x.maps_w + "-" + x.maps_l + "</td><td>" + x.expected_w.toFixed(0) + "</td><td><b>" + sg(x.rating, 3) + "</b></td><td>" + (x.se / 0.45 * RPO()).toFixed(3) + "</td></tr>"; }).join("") + "</tbody>";
-  const c = br.t2_conversion;
-  $("t2-table").innerHTML = "<thead><tr><th class='l'>2부 기록</th><th>1부 환산</th></tr></thead><tbody>" + [0.9, 1.0, 1.1, 1.2, 1.3].map(x => "<tr><td class='l'>레이팅 " + x.toFixed(2) + "</td><td>" + (c.r[0] + c.r[1] * x).toFixed(3) + "</td></tr>").join("") +
-    "</tbody>";
-  $("t2-reg").textContent = "2부 출신 권역별 추가 보정(레이팅, 승격 선수 수가 적을수록 0 쪽으로): " + RN.map(r => REGNAME[r] + " " + sg(rg.tier2[r].pow / 0.45 * RPO(), 3) + " (" + rg.tier2[r].n + "명)").join(", ");
-  $("mm-games").textContent = mm.games.toLocaleString(); $("mm-r").textContent = mm.team_map_split_half_r.toFixed(3); $("mm-rel").textContent = mm.team_map_reliability.toFixed(2);
-  $("mm-pr").textContent = br.player_map_year_to_year_r != null ? br.player_map_year_to_year_r.toFixed(3) : "-"; $("mm-pn").textContent = br.player_map_pairs || "-";
-  $("map-table").innerHTML = "<thead><tr><th class='l'>맵</th><th>실제 수비 라운드 승률</th><th>엔진 수비 보정</th></tr></thead><tbody>" +
-    DATA.maps.pool.map(m => "<tr><td class='l'>" + m + "</td><td>" + (mm.def_rate[m] * 100).toFixed(1) + "%</td><td>" + mm.defBonus[m].toFixed(1) + "</td></tr>").join("") + "</tbody>";
-  renderTacAbout();
-  const BR = DATA.build_report;
-  if (BR) { const nm = { r: "레이팅", acs: "ACS", kd: "K/D", kast: "KAST", adr: "ADR", kpr: "KPR", apr: "APR", fkfd: "FK/FD" }, sl = BR.within_player_slopes_per_unit_team_map_winrate;
-    $("ctx-table").innerHTML = "<thead><tr><th>지표</th><th>팀 맵 승률 +10%p당 변화</th></tr></thead><tbody>" + Object.entries(sl).map(([k, v]) => "<tr><td>" + nm[k] + "</td><td>" + (v >= 0 ? "+" : "") + (v / 10).toFixed(k === "acs" || k === "adr" || k === "kast" ? 2 : 4) + "</td></tr>").join("") +
-      '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">대회 기록 ' + BR.event_records_matched.toLocaleString() + "건, 보정한 선수 " + BR.players_team_adjusted + "명</caption>"; }
-  if (!CAL) return;
-  const name = { r: "레이팅", kpr: "KPR", apr: "APR", adr: "ADR", acs: "ACS", kast: "KAST", hs: "HS%", kd: "K/D", fkfd: "FK/FD" };
-  $("cal-table").innerHTML = "<thead><tr><th>지표</th><th>실제 평균</th><th>측정 평균</th><th>실제 편차(SD)</th><th>측정 편차(SD)</th><th>상관계수 r</th></tr></thead><tbody>" +
-    Object.entries(CAL.stats).map(([k, v]) => "<tr><td>" + name[k] + "</td><td>" + v[0] + "</td><td>" + v[1] + "</td><td>" + v[2] + "</td><td>" + v[3] + "</td><td><b>" + v[4] + "</b></td></tr>").join("") +
-    '</tbody><caption style="caption-side:bottom;text-align:left" class="muted">1부 선수 ' + CAL.n + "명 기준</caption>";
-}
 
 /* ------------------------------------------------------------------ match */
 /* the scrim tab uses team A alone (against a league); the 1대1 스크림 tab uses both */
@@ -799,7 +751,7 @@ function tacPanel(el, X, mapWr, team) {
   /* is the lead over the 2nd choice bigger than the 95% range of the difference? */
   const sure = L => { if (L.length < 2) return ""; const a = L[0], c = L[1], e = 1.96 * Math.sqrt(a.wr * (1 - a.wr) / a.n + c.wr * (1 - c.wr) / c.n); return (a.wr - c.wr > e ? ", 2위보다 확실히 높음" : ", 2위와 차이가 오차 범위 안") + " (+" + fx((a.wr - c.wr) * 100, 1) + "%p)"; };
   const tile = (k, v, s) => '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + s + "</div></div>";
-  let h = '<div class="card tacan"><div class="card-h"><h3>작전 분석: 맵, 사이트, 공수 방식</h3><span class="muted">' + esc(team) + " 기준, 라운드마다 사이트와 방식을 무작위로 바꿔 맵마다 " + X.E.toLocaleString() + "판 더 돌린 결과</span></div>" +
+  let h = '<div class="card tacan"><div class="card-h"><h3>작전 분석: 맵, 사이트, 공수 방식</h3><span class="muted">' + esc(team) + " 기준, 맵마다 " + X.E.toLocaleString() + "판 추가 분석</span></div>" +
     '<div class="tiles">' + tile("가장 강한 맵", esc(bm), "맵 승률 " + pct(mapWr[bm])) +
     (bs ? tile("가장 좋은 공격 사이트", esc(bs.map + " " + bs.site.k), "라운드 승률 " + pct(bs.site.wr) + " (맵 공격 평균 " + pct(bs.atk) + ")") : "") +
     (ta ? tile("가장 좋은 공격 방식", esc(apK(ta.k)), "공격 라운드 승률 " + pct(ta.wr) + sure(LA)) : "") + (td ? tile("가장 좋은 수비 방식", esc(dpK(td.k)), "수비 라운드 승률 " + pct(td.wr) + sure(LD)) : "") + "</div>" +
@@ -877,7 +829,7 @@ async function scrim() {
 /* ------------------------------------------------------------------ DB */
 const DBCOL = [
   ["선수", p => p.name, "l"], ["2027 팀", p => curTeamOf(p.id, "2027") ? teamName(curTeamOf(p.id, "2027")) : "소속 없음", "l"], ["2026 팀", p => curTeamOf(p.id, "2026") ? teamName(curTeamOf(p.id, "2026")) : (p.team || "-"), "l"], ["지역", p => REGION[p.region] || "", "l"], ["역할", p => ROLE[p.role], "l"], ["티어", p => p.tier],
-  ["나이", p => ageOf(p)], ["레이팅", p => p.rt, 3], ["2027 예상", p => projRt(p, 1), 3], ["기록 레이팅", p => realR(p), 2], ["팀 보정 레이팅", p => SR(p) ? p.s.r : null, 2], ["ACS", p => SR(p) ? SR(p).acs : null, 0],
+  ["나이", p => ageOf(p)], ["레이팅", p => p.rt, 3], ["2027 예상", p => projRt(p, 1), 3], ["기록 레이팅", p => realR(p), 2], ["ACS", p => SR(p) ? SR(p).acs : null, 0],
   ["K/D", p => SR(p) ? SR(p).kd : null, 2], ["KPR", p => SR(p) ? SR(p).kpr : null, 2], ["ADR", p => SR(p) ? SR(p).adr : null, 0], ["KAST", p => SR(p) ? SR(p).kast : null, 0], ["HS%", p => SR(p) ? SR(p).hs : null, 0], ["맵", p => p.maps]
 ];
 let dbSort = { c: 7, dir: -1 };
@@ -891,7 +843,7 @@ let dbSort = { c: 7, dir: -1 };
       round share over 2,000 maps), 2) scrim the best few (and, for "familiar", the current comp) on the same seeded maps,
       keep the best, scrim those again, 3) measure the pick and the current comp on a fresh set of seeded maps, the same
       for both, and show that (so the shown gain is not inflated by having picked the luckiest one). */
-const REC_Q = [[4, 200, 2, 400, 600], [6, 300, 2, 800, 1200], [8, 500, 3, 1500, 2500]];   /* finalists, maps, kept, maps, check maps */
+const REC_Q = [[4, 200, 2, 600, 2000], [6, 300, 2, 1000, 3000], [8, 500, 3, 2000, 5000]];   /* finalists, maps, kept, maps, check maps */
 /* positions: duelist (타격), sentinel (감시, Viper included), controller (연막), initiator (척후); every position 1 or 2
    players, so one position has 2. shape: a list of the allowed count patterns (null = any of the four) */
 const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격대", sentinel: "감시자", controller: "전략가", initiator: "척후대" };
@@ -1103,7 +1055,7 @@ async function recommend() {
     return '<div class="rec-opt' + (k === "cur" ? " cur" : "") + '"><div class="rec-h">' + KT[k] + "</div>" + tabs + '<div class="rec-slides"><div class="rec-track">' + L.map((o, j) => slide(r, i, k, o, j)).join("") + "</div></div></div>";
   };
   const metaRef = map => { const m = META()[map]; return m ? '<span class="muted" title="' + esc("정석: " + m.slots.map(g => g.map(koOf).join("/")).join(", ") + (m.why ? " (" + m.why + ")" : "")) + '">필수 ' + koOf(m.must) + " / 기사 조합 " + m.comp.map(koOf).join(", ") + "</span>" : ""; };
-  let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", 검증 " + nV + "판, 괄호는 현재 조합 대비</span></div>" +
+  let h = '<div class="card"><div class="card-h"><h3>맵별 추천 조합: ' + esc(X.name) + '</h3><span class="muted">상대 ' + esc(oppName) + ", " + nV + "판, 괄호는 현재 조합 대비</span></div>" +
     res.map((r, i) => '<div class="rec-map"><div class="rec-mh"><b>' + esc(r.map) + "</b> " + metaRef(r.map) + '</div><div class="rec-grid">' + ["cur"].concat(KINDS).map(k => card(r, i, k)).join("") + "</div></div>").join("") +
     "<p class='muted small'>" + [
       skipped.length ? "제외(선수 3명 미만): " + skipped.map(k => esc(teamName(k))).join(", ") : "",
@@ -1127,9 +1079,9 @@ async function recommend() {
    placed as percentiles among tier-1 players with real records, so every axis runs 0 to 100. */
 let CMP = [], CMPMODE = "attr", LASTSCRIM = null, CMPREF = null;
 /* the eleven attributes (tools/build_players.py): name, key, the real number behind it */
-const ATTRS = [["조준", "aim", "헤드샷 비율"], ["화력", "fire", "라운드당 피해량(ADR)"], ["킬 결정력", "frag", "라운드당 킬(KPR)"], ["생존", "surv", "라운드당 데스, 적을수록 높음"],
-  ["진입", "entry", "첫 킬/첫 데스 비율"], ["팀 지원", "util", "라운드당 어시스트(APR)"], ["라운드 기여", "kast", "KAST"], ["안정성", "cons", "대회별 레이팅 기복, 작을수록 높음"],
-  ["큰 경기", "big", "국제전 레이팅 - 자기 리그 레이팅 (기록 없으면 50)"], ["요원 폭", "flex", "실제로 쓰는 요원 수(맵 비중 기준)"], ["경험", "exp", "맵 수, 대회 수, 국제전 출전"]];
+const ATTRS = [["조준", "aim", "정확한 조준"], ["화력", "fire", "상대에게 피해를 넣는 힘"], ["킬 결정력", "frag", "킬을 따내는 힘"], ["생존", "surv", "끝까지 살아남는 힘"],
+  ["진입", "entry", "첫 교전 승부"], ["팀 지원", "util", "팀원의 킬을 돕는 힘"], ["라운드 기여", "kast", "라운드마다 팀에 기여"], ["안정성", "cons", "경기마다 기복이 적음"],
+  ["큰 경기", "big", "국제 무대 경기력"], ["요원 폭", "flex", "다룰 수 있는 요원의 폭"], ["경험", "exp", "큰 무대 경험"]];
 const CMP_ATTR = ATTRS;
 const CMP_STAT = [["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 0], ["FK/FD", "fkfd", 2], ["APR", "apr", 2], ["HS%", "hs", 0]];
 function cmpRef() {
@@ -1336,7 +1288,7 @@ function coachCard(ctx, D, TT) {
     const mvp = rows.slice().sort((x, y) => y.r - x.r)[0]; add("star", "에이스", b(mvp.p.name) + " 평균 레이팅 " + b(fx(mvp.r, 2)) + ". 이 선수에게 자원과 유리한 각을 몰아 주세요.");
     const low = rows.filter(x => x !== mvp && x.real != null && x.r < x.real - 0.06).sort((x, y) => (x.r - x.real) - (y.r - y.real))[0];
     if (low) add("bad", "부진", b(low.p.name) + " 레이팅 " + fx(low.r, 2) + " (실제 기록 " + fx(low.real, 2) + "). 이 상대, 이 요원에서 고전합니다. 요원이나 역할 조정을 검토하세요.");
-    const sw = rows.slice().sort((x, y) => y.cv - x.cv)[0]; if (sw.cv > 0.3) add("warn", "기복", b(sw.p.name) + "의 판별 ACS 흔들림이 가장 큽니다(변동계수 " + fx(sw.cv * 100, 0) + "%). 한 판에서 터지기도, 묻히기도 합니다.");
+    const sw = rows.slice().sort((x, y) => y.cv - x.cv)[0]; if (sw.cv > 0.3) add("warn", "기복", b(sw.p.name) + "의 판별 ACS 흔들림이 가장 큽니다(흔들림 " + fx(sw.cv * 100, 0) + "%). 한 판에서 터지기도, 묻히기도 합니다.");
   }
   if (ctx.kind === "duel" && TT[1]) {
     const opp = TT[1].pl.map(p => { const t = D.total(1, p.id); return t ? { p, r: avg(t.s.r) } : null; }).filter(Boolean).sort((x, y) => y.r - x.r)[0];
@@ -1431,22 +1383,20 @@ async function openPlayer(id) {
   const p = P.get(id); if (!p) return;
   const known = hasAge(p), ct = curTeamOf(id), inCur = rosterOf(curKey).includes(id), full = !rosterOf(curKey).includes(null);
   const attrs = ATTRS;
-  let h = "<h2>" + esc(p.name) + ' <span class="ovr" title="vlr.gg 기준 레이팅 (팀 성적, 표본, 2부 환산, 권역 보정 포함)">' + fx(p.rt, 2) + "</span>" + (p.est ? ' <span class="badge">실제 기록 없음, 평균값으로 계산</span>' : "") + "</h2>" +
+  let h = "<h2>" + esc(p.name) + ' <span class="ovr" title="레이팅">' + fx(p.rt, 2) + "</span>" + (p.est ? ' <span class="badge">실제 기록 없음, 평균값으로 계산</span>' : "") + "</h2>" +
     '<div class="muted">2027 팀 ' + esc(curTeamOf(id, "2027") ? teamName(curTeamOf(id, "2027")) : "소속 없음") + " / 2026 팀 " + esc(curTeamOf(id, "2026") ? teamName(curTeamOf(id, "2026")) : (p.team || "-")) + " / " + esc(p.league || "") + " / " + esc(p.nat || "") + "</div>" +
     '<div class="kv"><div><span>역할</span>' + ROLE[p.role] + "</div><div><span>나이 (2026.11.19 기준)</span>" + (known ? ageOf(p) + "세" : "미상") + "</div><div><span>주 요원</span>" + esc((p.topag || []).map(en => { const a = AG.find(x => x.en === en); return a ? a.ko : en; }).join(", ") || "-") + "</div><div><span>기록에 쓴 맵 수</span>" + p.maps + "</div><div><span>최근 레이팅 추세</span>" + (p.trend > 0 ? "+" : "") + fx(p.trend, 3) + "</div>" +
-    (p.radj != null ? "<div><span>레이팅 구성</span>" + fx(p.rt0, 3) + " " + (p.radj >= 0 ? "+ " : "- ") + fx(Math.abs(p.radj * RPO()), 3) + " (" + REGNAME[p.reg] + (p.tier === 2 ? " 2부" : "") + " 보정)</div>" : "") + "</div>";
-  h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(실제 기록에서 계산, 0~100)</span></h3>' + attrs.map(([k, f, d]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + " (" + d + ')"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
+    "</div>";
+  h += '<div class="grid2"><div><h3 style="margin-bottom:8px">세부 지표 <span class="muted">(0~100)</span></h3>' + attrs.map(([k, f, d]) => '<div class="attr"><span>' + k + '</span><div class="bar" data-tip="' + k + " " + p.A[f] + " (" + d + ')"><div style="width:' + p.A[f] + '%"></div></div><span class="num">' + p.A[f] + "</span></div>").join("") + "</div>" +
     '<div><h3 style="margin-bottom:8px">레이팅 변화 예상</h3>' + (known ? '<table class="data compact"><tr><th>시즌</th><th>나이</th><th>레이팅</th><th>증감</th></tr><tr><td>2026</td><td>' + ageOf(p) + "</td><td>" + fx(p.rt, 3) + "</td><td></td></tr>" +
       sim.projectPlayer(id, 3).path.map(q => "<tr><td>" + q.year + "</td><td>" + q.age + "</td><td>" + rtAt(p, q.ovr).toFixed(3) + "</td><td>" + sgn(rtAt(p, q.ovr) - p.rt, 3) + "</td></tr>").join("") + "</table>" : '<div class="muted">생년월일 정보가 없어 변화 없음으로 처리합니다.</div>') + "</div></div>";
   if (SR(p)) {
     const K = [["레이팅", "r", 2], ["ACS", "acs", 0], ["K/D", "kd", 2], ["KAST", "kast", 1], ["ADR", "adr", 0], ["KPR", "kpr", 2], ["APR", "apr", 2], ["FK/FD", "fkfd", 2], ["HS%", "hs", 0]];
-    h += '<h3 style="margin-top:14px">기록 (가중 평균)</h3><table class="data compact"><tr><th>구분</th>' + K.map(k => "<th>" + k[0] + "</th>").join("") + "</tr>" +
+    h += '<h3 style="margin-top:14px">실제 기록</h3><table class="data compact"><tr><th>구분</th>' + K.map(k => "<th>" + k[0] + "</th>").join("") + "</tr>" +
       "<tr><td>실제 기록</td>" + K.map(([, f, d]) => "<td>" + fx(SR(p)[f], d) + "</td>").join("") + "</tr>" +
-      (p.s_raw ? "<tr><td>" + (p.tier === 2 ? "1부 기준 환산, 표본 보정" : "표본 보정") + "</td>" + K.map(([, f, d]) => "<td>" + fx(p.s_raw[f], d) + "</td>").join("") + "</tr>" : "") +
-      "<tr><td>팀 성적 보정 후</td>" + K.map(([, f, d]) => "<td>" + fx(p.s[f], d) + "</td>").join("") + "</tr></table>" +
-      '<div class="muted">' + (p.ctx != null ? "소속팀 맵 승률이 평균보다 " + (p.ctx >= 0 ? "+" : "") + fx(p.ctx * 100, 1) + "%p였던 대회들 기준으로 보정. 엔진은 보정 후 값을 씁니다." : "대회별 팀 성적을 찾지 못해 보정하지 않았습니다.") + "</div>";
+      "</table>";
   }
-  if (p.mapf) h += '<h3 style="margin-top:14px">맵별 레이팅 차이 <span class="muted">(전체 대비, 표본 적으면 0 쪽으로)</span></h3><div class="kv">' + DATA.maps.pool.map(m => "<div><span>" + m + "</span>" + (p.mapf[m] != null ? (p.mapf[m] >= 0 ? "+" : "") + fx(p.mapf[m], 3) : "-") + "</div>").join("") + "</div>";
+  if (p.mapf) h += '<h3 style="margin-top:14px">맵별 레이팅 차이 <span class="muted">(전체 대비)</span></h3><div class="kv">' + DATA.maps.pool.map(m => "<div><span>" + m + "</span>" + (p.mapf[m] != null ? (p.mapf[m] >= 0 ? "+" : "") + fx(p.mapf[m], 3) : "-") + "</div>").join("") + "</div>";
   h += '<h3 style="margin-top:14px">경력 <span class="muted">(vlr.gg 선수 페이지, Liquipedia와 교차 확인)</span></h3><div id="pm-car" class="muted">불러오는 중...</div>';
   h += '<h3 style="margin-top:14px">대회별 레이팅 <span class="muted">(vlr.gg 대회 기록, 2023~2026 VCT와 Challengers)</span></h3><div id="pm-chart" class="viz"></div><div id="pm-ev" class="scroll muted">불러오는 중...</div>';
   h += '<div class="row gap" style="margin-top:14px"><button class="primary" data-add="' + esc(id) + '"' + (inCur || full ? " disabled" : "") + ">" + (inCur ? esc(teamName(curKey)) + "에 있음" : esc(teamName(curKey)) + "에 추가" + (full ? " (빈 자리 없음)" : "")) + '</button><button data-cmp="' + esc([...new Set(CMP.concat(id))].slice(-5).join(",")) + '">비교에 추가</button></div>';
