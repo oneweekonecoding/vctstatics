@@ -156,14 +156,15 @@ function initUI() {
   $("e-reset").onclick = () => { if (!curKey) return; resetTeam(curKey); note(teamName(curKey) + "의 로스터, 요원 조합, 전술 설정을 원래대로 되돌렸습니다. 이 팀에서 데려온 선수와 다른 팀으로 보낸 선수도 원래 팀으로 돌아갑니다."); refreshAll(); };
   $("t-resetall").onclick = () => { if (!nEdited() || !confirm("수정한 " + nEdited() + "개 팀의 로스터, 요원 조합, 전술 설정을 모두 원래대로 되돌릴까요?")) return; EDITS = new Map(); NAMES = new Map(); AGS = new Map(); TACS = new Map(); saveEdits(); rebuildHolder(); refreshAll(); };
   $("t-share").onclick = shareLink;
-  $("run-season").onclick = runSeason;
+  $("run-season").onclick = guard(runSeason, "run-season", "season-msg", "시즌");
   $("sz-focus").onchange = () => renderFocus(+$("sz-focus").value);
-  $("m-scrim").onclick = scrimLeague; $("d-scrim").onclick = scrim; $("m-rec").onclick = recommend;
+  $("m-scrim").onclick = guard(scrimLeague, "m-scrim", "s-msg", "권역 스크림"); $("d-scrim").onclick = guard(scrim, "d-scrim", "d-msg", "1대1 스크림"); $("m-rec").onclick = guard(recommend, "m-rec", "s-msg", "조합 추천");
   ["m-a", "m-b", "m-tac"].forEach(id => $(id).addEventListener("change", renderTac));
   $("m-a").addEventListener("change", () => { renderRoleFix(); oppToLeague(); });
   $("m-tmap").innerHTML = '<option value="*">모든 맵 공통</option>' + DATA.maps.pool.map(m => "<option>" + m + "</option>").join("");
   $("m-tmap").onchange = e => { tacView = e.target.value; renderTac(); };
   $("m-reset").onclick = () => {
+    if (BUSY) { busyNudge(); return; }
     const one = oneTeam(), keys = [...new Set(one ? [$("m-a").value] : [$("m-a").value, $("m-b").value])], ed = keys.filter(isEdited);
     if (ed.length && !confirm(ed.map(teamName).join(", ") + "의 로스터, 요원 조합, 공격/수비 설정(모든 맵)을 원래대로 되돌릴까요?")) return;
     keys.forEach(resetTeam);
@@ -449,10 +450,43 @@ function seedOrder(size) { let a = [1]; while (a.length < size) { const m = a.le
 /* series from a map win probability (maps treated as independent) */
 function seriesExact(p, bo) { const need = Math.ceil(bo / 2); let s = 0; const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; }; for (let l = 0; l < need; l++) s += C(need - 1 + l, l) * Math.pow(p, need) * Math.pow(1 - p, l); return s; }
 
+/* ------------------------------------------------------------------ busy lock
+   One measurement at a time. While one runs: its button shows a spinner, the other run buttons and the reset button
+   are locked, and a banner at the bottom shows a spinner, the elapsed time and the run's progress message. A click on
+   any run button meanwhile only shakes the banner (it starts nothing). */
+let BUSY = null;
+const RUN_BTNS = ["run-season", "d-scrim", "m-scrim", "m-rec", "m-reset"];
+function guard(fn, id, msgId, label) {
+  return async () => {
+    if (BUSY) { busyNudge(); return; }
+    const btn = $(id), html = btn.innerHTML, msg = $(msgId), bar = $("busy"), t0 = Date.now();
+    BUSY = id; document.body.classList.add("is-busy");
+    RUN_BTNS.forEach(b => { const e = $(b); if (e && b !== id) e.classList.add("locked"); });
+    btn.classList.add("running"); btn.innerHTML = '<span class="spin"></span>측정 중';
+    $("busy-t").textContent = label + " 측정 중"; $("busy-m").textContent = "준비 중..."; bar.hidden = false;
+    const sync = () => { $("busy-m").textContent = msg.textContent || "준비 중..."; $("busy-s").textContent = Math.floor((Date.now() - t0) / 1000) + "초"; };
+    const mo = new MutationObserver(sync); mo.observe(msg, { childList: true, characterData: true, subtree: true });
+    const tk = setInterval(sync, 500); sync();
+    try { await fn(); }
+    finally {
+      mo.disconnect(); clearInterval(tk); BUSY = null; document.body.classList.remove("is-busy");
+      RUN_BTNS.forEach(b => { const e = $(b); if (e) e.classList.remove("locked"); });
+      btn.classList.remove("running"); btn.innerHTML = html;
+      if (Date.now() - t0 < 400) { bar.hidden = true; return; }   /* stopped at once (e.g. same team twice): no banner */
+      bar.classList.add("done"); $("busy-t").textContent = label + " 완료"; $("busy-m").textContent = Math.floor((Date.now() - t0) / 1000) + "초 걸렸습니다"; $("busy-s").textContent = ""; $("busy-w").hidden = true;
+      setTimeout(() => { if (!BUSY) { bar.hidden = true; bar.classList.remove("done"); } }, 2200);
+    }
+  };
+}
+function busyNudge() {
+  const bar = $("busy"); $("busy-w").hidden = false;
+  bar.classList.remove("shake"); void bar.offsetWidth; bar.classList.add("shake");
+  clearTimeout(busyNudge.t); busyNudge.t = setTimeout(() => { $("busy-w").hidden = true; }, 2500);
+}
 async function runSeason() {
   const btn = $("run-season"); if (btn.disabled) return;
   btn.disabled = true; const prog = $("season-prog"); prog.hidden = false; const bar = prog.firstElementChild;
-  $("season-msg").textContent = "라운드 엔진으로 맵 승률 측정 중...";
+  $("season-msg").textContent = "맵 승률 측정 중 0%";
   try {
     const seed = seedVal(); sim.reseed(seed); const rnd = mulberry32(seed ^ 0x9e3779b9);
     const L = LEAGUES.find(l => l.id === $("o-league").value), years = +$("o-year").value, bo = +$("o-bo").value, games = $("o-double").value === "1" ? 2 : 1, K = +$("o-po").value, M = +$("o-maps").value;
@@ -466,10 +500,11 @@ async function runSeason() {
         if (r.winner === 0) w++;
         [i, j].forEach((t, s) => { const c = mw[t][mp] = mw[t][mp] || [0, 0]; c[1]++; if (r.winner === s) c[0]++; }); li.push(...r.box[0]); lj.push(...r.box[1]);
         rw[i] += r.score[0]; rw[j] += r.score[1]; rt[i] += r.score[0] + r.score[1]; rt[j] += r.score[0] + r.score[1];
+        if (k % 250 === 249) await frame();
       }
       pm[i][j] = w / M; pm[j][i] = 1 - w / M; mapsN[i] += M; mapsN[j] += M;
       acc[i] = sim.sumLines(acc[i].concat(li)); acc[j] = sim.sumLines(acc[j].concat(lj));
-      pairs++; bar.style.width = (85 * pairs / totalPairs) + "%"; await frame();
+      pairs++; bar.style.width = (85 * pairs / totalPairs) + "%"; $("season-msg").textContent = "맵 승률 측정 중 " + Math.round(85 * pairs / totalPairs) + "%"; await frame();
     }
     $("season-msg").textContent = "리그 " + LEAGUE_RUNS.toLocaleString() + "회 진행 중...";
     await frame();
