@@ -223,6 +223,13 @@ function createSim(data, cfg) {
     const mapPow = [A, B].map(t => t.pl.map(p => cfg.measure && p.mapf && p.mapf[opts.map] ? p.mapf[opts.map] * cfg.mapScale : 0));
     /* defender bonus: per map from real side round win rates when given (cfg.defBonusMap), else one value */
     const defB = cfg.defBonusMap && cfg.defBonusMap[opts.map] != null ? cfg.defBonusMap[opts.map] : cfg.defBonus;
+    /* per-map constants (comps are set for the whole map): duel power, who-takes-the-fight weights, damage base, team utility */
+    const powC = T.map(t => t.pl.map(pow));
+    const wFirst = T.map(t => t.pl.map(p => p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20));
+    const wLater = T.map(t => t.pl.map(p => cfg.pickInv ? Math.pow(p.s.kpr * (1 + 1 / Math.max(0.3, p.s.kd)), cfg.pickInv) : 30 + p.A.aim * 0.3 + p.s.kpr * 60));
+    const chipC = T.map(t => t.pl.map(p => Math.max(8, p.s.adr - p.s.kpr * 135 - p.s.apr * 40)));
+    const ALL5 = [0, 1, 2, 3, 4], utilC = [utilOf(A, ALL5), utilOf(B, ALL5)], avgC = new Map();
+    const avgS = (key, f) => { let v = avgC.get(key); if (v === undefined) { v = f(); avgC.set(key, v); } return v; };
     const score = [0, 0], cash = [800, 800], lossN = [0, 0], streak = [0, 0], rounds = [], obs = [newObs(), newObs()];
     let rn = 0;
     while (true) {
@@ -262,16 +269,16 @@ function createSim(data, cfg) {
         if (ap === "fake") exK = 0.8;
         if (dp === "retake") { hoK *= 0.6; ppK = 1.3; }
         const meanRot = names.reduce((a, n) => a + sd[n].rot, 0) / nS, cap = sd[site].entr + 1;
-        const ua = utilOf(T[atk], [0, 1, 2, 3, 4]), ud = utilOf(T[def], [0, 1, 2, 3, 4]), avg = M.util || {};
+        const ua = utilC[atk], ud = utilC[def], avg = M.util || {};
         const wx = reconK === 1 ? W.exec : Object.assign({}, W.exec, { recon: W.exec.recon * reconK });
-        const ex = exK * (uScore(ua, wx, cap + capAdd) - uScore(avg, wx, cap + capAdd)), ho = hoK * (uScore(ud, W.hold, 0, ua.counter) - uScore(avg, W.hold, 0, avg.counter));
+        const ex = exK * (uScore(ua, wx, cap + capAdd) - avgS("x" + reconK + ":" + (cap + capAdd), () => uScore(avg, wx, cap + capAdd))), ho = hoK * (uScore(ud, W.hold, 0, ua.counter) - avgS("h", () => uScore(avg, W.hold, 0, avg.counter)));
         preM = cfg.kSite * (5 / nS - pres) + cfg.kRot * (sd[site].rot - meanRot) * rotK + cfg.kUtil * (ex - ho) + cfg.kPat * CMAT[ap][dp];
       }
       const deaths = []; let t = cfg.measure ? cfg.t0 + R() * 12 : 2 + R() * 4, plant = null, winner = -1, how = "elim", first = true, tradeNext = null;
       const speed = 3, plantAt = [72, 60, 46, 34, 22][speed - 1] + R() * 10;
       /* who takes the next fight: entry-heavy first contact, then players who take more duels in real life. With cfg.pickInv
          the weight is (kills + deaths per round)^pickInv, so a player's share of later duels follows his real involvement */
-      const pickW = (tm, isFirst) => { const a = alive[tm]; const w = a.map(i => { const p = T[tm].pl[i]; return isFirst ? (p.A.entry + (p.agRole === "duelist" ? 25 : 0) + p.s.fkfd * 20) : cfg.pickInv ? Math.pow(p.s.kpr * (1 + 1 / Math.max(0.3, p.s.kd)), cfg.pickInv) : 30 + p.A.aim * 0.3 + p.s.kpr * 60; }); let s = w.reduce((x, y) => x + y, 0), r = R() * s; for (let j = 0; j < a.length; j++) { r -= w[j]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
+      const pickW = (tm, isFirst) => { const a = alive[tm], src = isFirst ? wFirst[tm] : wLater[tm]; let s = 0; for (let j = 0; j < a.length; j++) s += src[a[j]]; let r = R() * s; for (let j = 0; j < a.length; j++) { r -= src[a[j]]; if (r <= 0) return a[j]; } return a[a.length - 1]; };
       while (winner < 0) {
         if (!plant && t >= plantAt && alive[atk].length >= Math.max(1, alive[def].length - 1)) {
           plant = { t };
@@ -301,7 +308,7 @@ function createSim(data, cfg) {
         const entry = first ? (pa.A.entry - 50) * 0.05 + (pa.agRole === "duelist" ? 1.5 : 0) : 0;
         const x = cfg.measure && first
           ? Math.log(Math.max(0.3, pa.s.fkfd) / Math.max(0.3, pd.s.fkfd)) + (mod[atk] - mod[def] + (R() - 0.5) * 6) / cfg.duelScale   /* first duel: real FK/FD odds */
-          : (pow(pa) - pow(pd) + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + (plant ? ppM : preM) + num + comp + entry + bigT + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
+          : (powC[atk][ia] - powC[def][id] + mapPow[atk][ia] - mapPow[def][id] + pa.agMod - pd.agMod + mod[atk] - mod[def] + (plant ? ppM : preM) + num + comp + entry + bigT + (plant ? 2.5 : 0) + (R() - 0.5) * 6) / cfg.duelScale;   /* the game uses 12; 15 matches real round-win spreads better */
         const aWin = R() < 1 / (1 + Math.exp(-x)), kt = aWin ? atk : def, vt = 1 - kt, ki = aWin ? ia : id, vi = aWin ? id : ia;
         const enemiesAlive = alive[vt].length;
         alive[vt] = alive[vt].filter(i => i !== vi);
@@ -320,7 +327,7 @@ function createSim(data, cfg) {
       /* damage and combat score: kills carry ~140 dmg, assists 30-60, plus chip damage tuned to each player's real ADR */
       [0, 1].forEach(tm => T[tm].pl.forEach((p, i) => {
         const L = box[tm][i], k = rk[tm][i], a = ra[tm][i], survived = alive[tm].includes(i);
-        const chipMean = Math.max(8, p.s.adr - p.s.kpr * 135 - p.s.apr * 40);
+        const chipMean = chipC[tm][i];
         const dmg = Math.round(k * (120 + R() * 30) + a * (30 + R() * 30) + chipMean * (0.3 + R() * 1.4));
         L.dmg += dmg; L.cs += dmg + MKB[Math.min(5, k)] + (a && !k ? 25 * a : 0) + csOff(p); L.rounds++; L.mk[Math.min(5, k)]++;
         let kf = survived || kastF[tm][i]; const ko = kastOff(p) / 100;

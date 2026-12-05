@@ -31,6 +31,7 @@ async function load() {
   DATA = {}; files.forEach((f, i) => DATA[f] = got[i]); CAL = DATA.calibration;
   sim = VCTSim.createSim(Object.assign({}, DATA, { teams: [], t2teams: [], mapProfile: DATA.map_profile, agentSkills: DATA.agent_skills }), Object.assign({ seed: 1, defBonusMap: defBonusMap(), ratingCoef: DATA.rating_formula.coef }, ENGINE_CFG));
   P = sim.players; AG = DATA.agents;
+  initPool();
   buildLeagues(); loadEdits(); rebuildHolder();
   initUI();
   $("loading").hidden = true; $("app").hidden = false;
@@ -450,6 +451,51 @@ function seedOrder(size) { let a = [1]; while (a.length < size) { const m = a.le
 /* series from a map win probability (maps treated as independent) */
 function seriesExact(p, bo) { const need = Math.ceil(bo / 2); let s = 0; const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; }; for (let l = 0; l < need; l++) s += C(need - 1 + l, l) * Math.pow(p, need) * Math.pow(1 - p, l); return s; }
 
+/* ------------------------------------------------------------------ worker pool
+   Long runs are cut into batches of maps (engine/sim_jobs.js) that web workers play on every CPU core. Each batch has
+   its own seed from the run's seed and its index, so the same seed gives the same result whatever the number of
+   cores. Without workers (or if they fail to start) the batches run on the page between frames. */
+const POOL = { ws: [], ok: false, ready: null };
+function initPool() {
+  if (!window.Worker) return;
+  const n = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
+  const data = { players: [], teams: [], t2teams: [], agents: DATA.agents, maps: DATA.maps, birthdates: {}, mapProfile: DATA.map_profile, agentSkills: DATA.agent_skills };
+  const cfg = Object.assign({ seed: 1, defBonusMap: defBonusMap(), ratingCoef: DATA.rating_formula.coef }, ENGINE_CFG);
+  POOL.ready = new Promise(res => {
+    let up = 0; const t = setTimeout(() => { POOL.ws.forEach(w => w.terminate()); POOL.ws = []; POOL.ok = false; res(false); }, 8000);
+    try {
+      for (let i = 0; i < n; i++) {
+        const w = new Worker("js/simworker.js?v=" + (window.VCT_VER || ""));
+        w.onmessage = e => { if (e.data.ready && ++up === n) { clearTimeout(t); POOL.ok = true; res(true); } };
+        w.onerror = () => { clearTimeout(t); POOL.ws.forEach(x => x.terminate()); POOL.ws = []; POOL.ok = false; res(false); };
+        w.postMessage({ init: { data, cfg } }); POOL.ws.push(w);
+      }
+    } catch (e) { clearTimeout(t); POOL.ok = false; res(false); }
+  });
+}
+const jobSeed = (seed, i) => (Math.imul((seed >>> 0) ^ 0x5bd1e995, 31) + Math.imul(i + 1, 0x9e3779b1)) >>> 0;
+/* jobs: list of sim_jobs job objects (without seed); returns their results in order. onProg(done, total) */
+async function runJobs(jobs, seed, onProg) {
+  jobs.forEach((j, i) => { if (j.seed == null) j.seed = jobSeed(seed, i); });
+  const res = new Array(jobs.length); let done = 0;
+  if (POOL.ready) await POOL.ready;
+  if (!POOL.ok) { for (let i = 0; i < jobs.length; i++) { res[i] = SimJobs.run(sim, structuredClone(jobs[i])); done++; if (onProg) onProg(done, jobs.length); await frame(); } return res; }
+  await new Promise((resolve, reject) => {
+    let next = 0;
+    const feed = w => {
+      if (next >= jobs.length) return;
+      const i = next++;
+      w.onmessage = e => { if (e.data.err) { reject(new Error(e.data.err)); return; } res[i] = e.data.out; done++; if (onProg) onProg(done, jobs.length); if (done === jobs.length) resolve(); else feed(w); };
+      w.postMessage({ id: i, job: jobs[i] });
+    };
+    if (!jobs.length) resolve(); else POOL.ws.forEach(feed);
+  });
+  return res;
+}
+/* cut n games into jobs of at most size games; base: the job fields shared by all of them */
+const BATCH = 250;
+function batches(base, n, size) { const out = []; size = size || BATCH; for (let k0 = 0; k0 < n; k0 += size) out.push(Object.assign({}, base, { k0, n: Math.min(size, n - k0) })); return out; }
+/* a team as the workers get it (plain data; the comps of every map are already in it) */
 /* ------------------------------------------------------------------ busy lock
    One measurement at a time. While one runs: its button shows a spinner, the other run buttons and the reset button
    are locked, and a banner at the bottom shows a spinner, the elapsed time and the run's progress message. A click on
@@ -492,20 +538,17 @@ async function runSeason() {
     const L = LEAGUES.find(l => l.id === $("o-league").value), years = +$("o-year").value, bo = +$("o-bo").value, games = $("o-double").value === "1" ? 2 : 1, K = +$("o-po").value, M = +$("o-maps").value;
     const keys = L.keys, T = keys.map(k => buildTeam(k, years)), n = T.length, pool = DATA.maps.pool;
     const mw = T.map(() => ({})), pm = T.map(() => new Array(n).fill(0.5)), acc = T.map(() => []), mapsN = new Array(n).fill(0), rw = new Array(n).fill(0), rt = new Array(n).fill(0);
-    let pairs = 0; const totalPairs = n * (n - 1) / 2;
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      let w = 0; const li = [], lj = [];
-      for (let k = 0; k < M; k++) {
-        const mp = pool[k % pool.length], r = sim.simulateMap(T[i], T[j], { map: mp, startAtk: k % 2 });
-        if (r.winner === 0) w++;
-        [i, j].forEach((t, s) => { const c = mw[t][mp] = mw[t][mp] || [0, 0]; c[1]++; if (r.winner === s) c[0]++; }); li.push(...r.box[0]); lj.push(...r.box[1]);
-        rw[i] += r.score[0]; rw[j] += r.score[1]; rt[i] += r.score[0] + r.score[1]; rt[j] += r.score[0] + r.score[1];
-        if (k % 250 === 249) await frame();
-      }
-      pm[i][j] = w / M; pm[j][i] = 1 - w / M; mapsN[i] += M; mapsN[j] += M;
-      acc[i] = sim.sumLines(acc[i].concat(li)); acc[j] = sim.sumLines(acc[j].concat(lj));
-      pairs++; bar.style.width = (85 * pairs / totalPairs) + "%"; $("season-msg").textContent = "맵 승률 측정 중 " + Math.round(85 * pairs / totalPairs) + "%"; await frame();
-    }
+    /* every pair plays M maps (map k: pool[k % 7], team i on attack first when k is even), cut into batches for the workers */
+    const PR = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) PR.push([i, j]);
+    const jobs = PR.flatMap(([i, j], pi) => batches({ teams: [T[i], T[j]], maps: pool, lines: true, pi }, M));
+    const out = await runJobs(jobs, seed, (d, t) => { bar.style.width = (85 * d / t) + "%"; $("season-msg").textContent = "맵 승률 측정 중 " + Math.round(85 * d / t) + "%"; });
+    PR.forEach(([i, j], pi) => {
+      const r = SimJobs.merge(out.filter((_, x) => jobs[x].pi === pi));
+      pm[i][j] = r.w / r.n; pm[j][i] = 1 - r.w / r.n; mapsN[i] += r.n; mapsN[j] += r.n;
+      rw[i] += r.s[0]; rw[j] += r.s[1]; rt[i] += r.s[0] + r.s[1]; rt[j] += r.s[0] + r.s[1];
+      for (const m in r.byMap) { const c = r.byMap[m], a = mw[i][m] = mw[i][m] || [0, 0], b = mw[j][m] = mw[j][m] || [0, 0]; a[0] += c[0]; a[1] += c[1]; b[0] += c[1] - c[0]; b[1] += c[1]; }
+      acc[i] = sim.sumLines(acc[i].concat(r.lines[0])); acc[j] = sim.sumLines(acc[j].concat(r.lines[1]));
+    });
     $("season-msg").textContent = "리그 " + LEAGUE_RUNS.toLocaleString() + "회 진행 중...";
     await frame();
     const place = T.map(() => new Array(n).fill(0)), wins = new Array(n).fill(0), po = new Array(n).fill(0), champ = new Array(n).fill(0), fin = new Array(n).fill(0), poK = Math.min(K, n);
@@ -540,12 +583,9 @@ async function runSeason() {
     for (let d = 1; d <= 3; d++) {
       $("season-msg").textContent = fut.years[d] + " 시즌 예상 측정 중..."; bar.style.width = (100 * (d - 1) / 3) + "%"; await frame();
       const TY = keys.map(k => buildTeam(k, years + d)), pmY = TY.map(() => new Array(n).fill(0.5)), cs = new Array(n).fill(0), rr = new Array(n).fill(0);
-      for (let i = 0; i < n; i++) { for (let j = i + 1; j < n; j++) {
-        let w = 0;
-        for (let k = 0; k < FM; k++) { const r = sim.simulateMap(TY[i], TY[j], { map: pool[k % pool.length], startAtk: k % 2 }); if (r.winner === 0) w++;
-          r.box[0].forEach(L => { cs[i] += L.cs; rr[i] += L.rounds; }); r.box[1].forEach(L => { cs[j] += L.cs; rr[j] += L.rounds; }); }
-        pmY[i][j] = w / FM; pmY[j][i] = 1 - w / FM;
-      } if (i % 3 === 2) { bar.style.width = (100 * (d - 1 + i / n) / 3) + "%"; await frame(); } }
+      const fj = PR.flatMap(([i, j], pi) => batches({ teams: [TY[i], TY[j]], maps: pool, pi }, FM));
+      const fo = await runJobs(fj, seed + 7919 * d, (x, t) => { bar.style.width = (100 * (d - 1 + x / t) / 3) + "%"; $("season-msg").textContent = fut.years[d] + " 시즌 예상 측정 중 " + Math.round(100 * x / t) + "%"; });
+      PR.forEach(([i, j], pi) => { const r = SimJobs.merge(fo.filter((_, x) => fj[x].pi === pi)); pmY[i][j] = r.w / r.n; pmY[j][i] = 1 - r.w / r.n; cs[i] += r.cs[0]; rr[i] += r.rr[0]; cs[j] += r.cs[1]; rr[j] += r.rr[1]; });
       const ap = new Array(n).fill(0), ser = (a, b) => { const need = Math.ceil(bo / 2), p = pmY[a][b]; let x = 0, y = 0; while (x < need && y < need) (rnd() < p ? x++ : y++); return [x, y]; };
       for (let run = 0; run < FR; run++) {
         const w = new Array(n).fill(0), md = new Array(n).fill(0);
@@ -750,19 +790,15 @@ function acsTiles(TT, lines, maps) {
 /* tactics analysis: team A plays E extra maps per map with its attack site, attack pattern and defence pattern drawn at
    random each round (engine opts.explore), against each opponent in turn playing its own plan. Every choice then gets
    a fair round win rate: same opponents, same comps, only the choice differs. */
-async function tacExplore(A, opps, maps, E, msg) {
-  const S = {}, tot = { ap: {}, dp: {}, atk: [0, 0], def: [0, 0] }, inc = (o, k, w) => { const c = o[k] = o[k] || [0, 0]; c[1]++; if (w) c[0]++; };
-  let done = 0;
-  for (const m of maps) {
-    const st = S[m] = { site: {}, ap: {}, dp: {}, stk: {}, atk: [0, 0], def: [0, 0] };
-    for (let i = 0; i < E; i++) {
-      const g = sim.simulateMap(A, opps[i % opps.length], { map: m, startAtk: i % 2, explore: 0 });
-      g.rounds.forEach(x => { if (!x.site) return; const w = x.winner === 0;
-        if (x.atk === 0) { inc(st.site, x.site, w); inc(st.ap, x.ap, w); inc(tot.ap, x.ap, w); st.atk[1]++; tot.atk[1]++; if (w) { st.atk[0]++; tot.atk[0]++; } }
-        else { inc(st.dp, x.dp, w); inc(tot.dp, x.dp, w); if (x.setup) inc(st.stk, x.setup, w); st.def[1]++; tot.def[1]++; if (w) { st.def[0]++; tot.def[0]++; } } });
-      if (++done % 250 === 0) { msg.textContent = "작전 분석 " + m + " " + Math.round(100 * done / (E * maps.length)) + "%"; await frame(); }
-    }
-  }
+async function tacExplore(A, opps, maps, E, msg, seed) {
+  const jobs = maps.flatMap((m, mi) => batches({ teams: [A].concat(opps), maps: [m], explore: 0, rs: true, mi }, E));
+  const out = await runJobs(jobs, (seed || 1) + 104729, (d, t) => { msg.textContent = "작전 분석 " + Math.round(100 * d / t) + "%"; });
+  const S = {}, tot = { ap: {}, dp: {}, atk: [0, 0], def: [0, 0] }, addKV = (a, b) => { for (const k in b) { const c = a[k] || (a[k] = [0, 0]); c[0] += b[k][0]; c[1] += b[k][1]; } };
+  maps.forEach((m, mi) => {
+    const R = SimJobs.merge(out.filter((_, x) => jobs[x].mi === mi)).rs;
+    S[m] = { site: R.site0, ap: R.ap[0], dp: R.dp[0], stk: R.stk0, atk: R.atk, def: R.def };
+    addKV(tot.ap, R.ap[0]); addKV(tot.dp, R.dp[0]); tot.atk[0] += R.atk[0]; tot.atk[1] += R.atk[1]; tot.def[0] += R.def[0]; tot.def[1] += R.def[1];
+  });
   return { S, tot, E, maps };
 }
 const bestOf = o => Object.entries(o).filter(x => x[1][1] >= 30).map(([k, v]) => ({ k, wr: v[0] / v[1], n: v[1] })).sort((a, b) => b.wr - a.wr);
@@ -818,25 +854,16 @@ async function scrim() {
   const btn = $("d-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
   const res = maps.map(m => ({ map: m, w: 0, n: 0, ra: 0, rb: 0, atk: [0, 0], def: [0, 0], box: [[], []], comp: [null, null], site: [{}, {}], ap: [{}, {}], dp: [{}, {}] }));
   const D = newDetail();
-  for (const r of res) {
-    for (let i = 0; i < N; i++) {
-      const g = sim.simulateMap(A, B, { map: r.map, startAtk: i % 2 });
-      r.n++; if (g.winner === 0) r.w++; r.ra += g.score[0]; r.rb += g.score[1];
-      g.rounds.forEach(x => {
-        const side = x.atk === 0 ? r.atk : r.def; side[1]++; if (x.winner === 0) side[0]++;
-        if (x.site) { const a = r.ap[x.atk][x.ap] = r.ap[x.atk][x.ap] || [0, 0], d = r.dp[1 - x.atk][x.dp] = r.dp[1 - x.atk][x.dp] || [0, 0]; a[1]++; d[1]++; if (x.winner === x.atk) a[0]++; else d[0]++; }
-        if (x.site) { const k = x.site + (x.setup ? (x.setup === x.site ? "|stack" : "|other") : "|even"), st = r.site[x.atk][k] = r.site[x.atk][k] || [0, 0]; st[1]++; if (x.winner === x.atk) st[0]++; }
-      });
-      r.box[0].push(...g.box[0]); r.box[1].push(...g.box[1]);
-      [0, 1].forEach(t => g.box[t].forEach(L => D.add(t, { map: r.map }, L)));
-      if (i % 50 === 49) { r.box = r.box.map(b => sim.sumLines(b)); }
-      if (i % 250 === 249) { $("d-msg").textContent = "스크림 " + r.map + " " + Math.round(100 * (i + 1) / N) + "%"; await frame(); }
-    }
-    r.box = r.box.map(b => sim.sumLines(b));
-    r.comp = [A, B].map(T => T.pl.map(p => (AG[p.ag] || {}).ko || "-").join(", "));
-    $("d-msg").textContent = "스크림 " + r.map + " 완료"; await frame();
-  }
-  const X = await tacExplore(A, [B], maps, N, $("d-msg")), mapWr = Object.fromEntries(res.map(r => [r.map, r.w / r.n]));
+  const jobs = res.flatMap((r, mi) => batches({ teams: [A, B], maps: [r.map], det: [true, true], rs: true, lines: true, mi }, N));
+  const out = await runJobs(jobs, seed, (d, t) => { $("d-msg").textContent = "스크림 " + Math.round(100 * d / t) + "%"; });
+  res.forEach((r, mi) => {
+    const g = SimJobs.merge(out.filter((_, x) => jobs[x].mi === mi));
+    r.n = g.n; r.w = g.w; r.ra = g.s[0]; r.rb = g.s[1]; r.atk = g.rs.atk; r.def = g.rs.def; r.ap = g.rs.ap; r.dp = g.rs.dp; r.site = g.rs.site;
+    r.box = g.lines.map(b => sim.sumLines(b));
+    [0, 1].forEach(t => { for (const id in g.det[t]) D.addBulk(t, { map: r.map }, id, g.det[t][id]); });
+    r.comp = [A, B].map(T => { const c = T.compMap[r.map] || T.compBase; return T.pl.map(p => (AG[c[p.id]] || {}).ko || "-").join(", "); });
+  });
+  const X = await tacExplore(A, [B], maps, N, $("d-msg"), seed), mapWr = Object.fromEntries(res.map(r => [r.map, r.w / r.n]));
   btn.disabled = false; $("d-msg").textContent = "스크림 시드 " + seed;
   const tot = res.reduce((a, r) => ({ w: a.w + r.w, n: a.n + r.n }), { w: 0, n: 0 });
   let h = '<div class="tiles"><div class="tile"><div class="k">' + esc(A.name) + ' 스크림 맵 승률</div><div class="v">' + pct(tot.w / tot.n) + '</div><div class="s">' + tot.n.toLocaleString() + "맵, 95% 범위 +-" + pct(1.96 * Math.sqrt(tot.w / tot.n * (1 - tot.w / tot.n) / tot.n)) + "</div></div>" + acsTiles([A, B], [0, 1].map(t => sim.sumLines(res.flatMap(x => x.box[t]))), tot.n) + "</div>";
@@ -880,7 +907,8 @@ let dbSort = { c: 7, dir: -1 };
       round share over 2,000 maps), 2) scrim the best few (and, for "familiar", the current comp) on the same seeded maps,
       keep the best, scrim those again, 3) measure the pick and the current comp on a fresh set of seeded maps, the same
       for both, and show that (so the shown gain is not inflated by having picked the luckiest one). */
-const REC_Q = [[4, 200, 2, 600, 2000], [6, 300, 2, 1000, 3000], [8, 500, 3, 2000, 5000]];   /* finalists, maps, kept, maps, check maps */
+/* by check maps nV (the "검증 판 수" picker): finalists, maps for each, kept, maps for each, check maps */
+const recQ = nV => nV >= 5000 ? [8, Math.round(nV / 10), 3, Math.round(nV / 3), nV] : [6, Math.round(nV / 10), 2, Math.round(nV / 3), nV];   /* finalists, maps, kept, maps, check maps */
 /* positions: duelist (타격), sentinel (감시, Viper included), controller (연막), initiator (척후); every position 1 or 2
    players, so one position has 2. shape: a list of the allowed count patterns (null = any of the four) */
 const POS = ["duelist", "sentinel", "controller", "initiator"], POSKO = { duelist: "타격대", sentinel: "감시자", controller: "전략가", initiator: "척후대" };
@@ -1003,12 +1031,14 @@ function metaComps(pl, map, shape) {
   return out;
 }
 /* one comp of team X on a map against one or more opponents: the maps are split evenly over the opponents */
-function playComp(X, Ys, map, comp, n, seed) {
-  const old = X.compMap[map]; X.compMap[map] = comp; sim.reseed(seed);
-  const m = Math.max(2, 2 * Math.round(n / Ys.length / 2)); let rw = 0, rt = 0, mw = 0, N = 0; const per = [];
-  Ys.forEach(Y => { let w = 0; for (let i = 0; i < m; i++) { const g = sim.simulateMap(X, Y, { map, startAtk: i % 2 }); rw += g.score[0]; rt += g.score[0] + g.score[1]; if (g.winner === 0) { mw++; w++; } N++; } per.push({ name: Y.name, mw: w / m }); });
-  if (old) X.compMap[map] = old; else delete X.compMap[map];
-  return { rs: rw / rt, mw: mw / N, n: N, rt, per };
+/* play several comps of team X on one map against the opponents Ys, n maps each (split evenly over the opponents).
+   Every comp plays with the same seeds (common random numbers), so differences come from the comps, not from luck. */
+async function playMany(X, Ys, map, comps, n, seed, onProg) {
+  const m = Math.max(2, 2 * Math.round(n / Ys.length / 2)), tot = m * Ys.length;
+  const jobs = comps.flatMap((c, ci) => batches({ teams: [X].concat(Ys), maps: [map], comp: { map, c }, oppMode: "block", per: m, ci }, tot).map((j, bi) => Object.assign(j, { seed: jobSeed(seed, bi) })));
+  const out = await runJobs(jobs, seed, onProg);
+  return comps.map((c, ci) => { const g = SimJobs.merge(out.filter((_, x) => jobs[x].ci === ci));
+    return { rs: g.s[0] / (g.s[0] + g.s[1]), mw: g.w / g.n, n: g.n, rt: g.s[0] + g.s[1], per: Ys.map((Y, i) => ({ name: Y.name, mw: g.byOpp[i][0] / g.byOpp[i][1] })) }; });
 }
 /* rank tabs and swipe on a recommendation card: the track slides to the chosen comp */
 function recSwipe(cd) {
@@ -1029,7 +1059,7 @@ async function recommend() {
   const Ys = oppL ? oppL.keys.filter(k => k !== key && nReal(k) >= 3).map(k => buildTeam(k, y, mode)) : [];
   const oppName = oppL ? oppL.name + " " + Ys.length + "팀" : Ys[0].name;
   if (!Ys.length) { $("s-msg").textContent = "상대할 팀이 없습니다."; return; }
-  const Q = REC_Q[+$("m-rq").value], [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
+  const Q = recQ(+$("m-rq").value), [nf, n1, nk, n2, nV] = Q, nNew = +$("m-rnew").value, sel = $("m-smap").value, maps = sel === "*" ? DATA.maps.pool.slice() : [sel];
   const mw = META_W[+$("m-rmeta").value], btn = $("m-rec"); btn.disabled = true; const seed = seedVal(), rnd = mulberry32(seed ^ 0x7ec);
   const toC = ags => Object.fromEntries(X.pl.map((p, j) => [p.id, ags[j]])), keyOf = c => X.pl.map(p => c[p.id]).join(","), agsOf = c => X.pl.map(p => c[p.id]);
   const rw = META_W[+$("m-rrecent").value], ow = ROLE_W[+$("m-rrole").value];
@@ -1044,7 +1074,7 @@ async function recommend() {
   const topShape = SHAPE_ORDER.find(k => !SHAPE_OFF.has(k)) || SHAPE_ORDER[0];
   for (const map of maps) {
     const cur = (X.compMap[map] || X.compBase), curC = Object.fromEntries(X.pl.map(p => [p.id, cur[p.id]])), curOk = compOk(agsOf(curC), shape) && X.pl.every(p => roleOk(p, curC[p.id]));
-    const base = playComp(X, Ys, map, curC, nV, seed + 3);
+    const base = (await playMany(X, Ys, map, [curC], nV, seed + 3))[0];
     const out = { map, cur: [{ c: curC, r: base }] };
     const pools = { fam: fams, new: newComps(X.pl, nNew, rnd, 600, shape), meta: metaComps(X.pl, map, shape) };
     const seenP = new Set(); pools.prio = pools.fam.concat(pools.new, pools.meta).filter(a => { const k = a.join(","); if (seenP.has(k) || shapeKeyOf(a) !== topShape) return false; seenP.add(k); return true; });
@@ -1054,10 +1084,14 @@ async function recommend() {
       if ((kind === "fam" || (kind === "prio" && shapeKeyOf(agsOf(curC)) === topShape)) && curOk && !fin.some(x => keyOf(x.c) === keyOf(curC))) fin.push({ c: curC });
       $("s-msg").textContent = map + " " + KN[kind] + " 조합: 후보 " + pool.length + "개 중 " + fin.length + "개 스크림 (상대 " + oppName + ")"; await frame();
       const sc = x => x.r.rs + bonus(map, x.c);
-      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n1, seed + 1) })).sort((a, b) => sc(b) - sc(a)).slice(0, Math.max(nk, TOP));
-      fin = fin.map(x => Object.assign(x, { r: playComp(X, Ys, map, x.c, n2, seed + 2) })).sort((a, b) => sc(b) - sc(a)).slice(0, TOP);
+      const prog = st => (d, t) => { $("s-msg").textContent = map + " " + KN[kind] + " 조합: " + st + " " + Math.round(100 * d / t) + "% (상대 " + oppName + ")"; };
+      let rr = await playMany(X, Ys, map, fin.map(x => x.c), n1, seed + 1, prog("1차")); fin.forEach((x, i) => x.r = rr[i]);
+      fin = fin.sort((a, b) => sc(b) - sc(a)).slice(0, Math.max(nk, TOP));
+      rr = await playMany(X, Ys, map, fin.map(x => x.c), n2, seed + 2, prog("2차")); fin.forEach((x, i) => x.r = rr[i]);
+      fin = fin.sort((a, b) => sc(b) - sc(a)).slice(0, TOP);
       /* the kept 3 are measured on the same fresh maps as the current comp and shown by map win rate (gain over current) */
-      out[kind] = fin.map(x => { const same = keyOf(x.c) === keyOf(curC); return { c: x.c, same, r: same ? base : playComp(X, Ys, map, x.c, nV, seed + 3) }; })
+      const other = fin.filter(x => keyOf(x.c) !== keyOf(curC)), ro = await playMany(X, Ys, map, other.map(x => x.c), nV, seed + 3, prog("검증"));
+      out[kind] = fin.map(x => { const same = keyOf(x.c) === keyOf(curC); return { c: x.c, same, r: same ? base : ro[other.indexOf(x)] }; })
         .sort((a, b) => (b.r.mw - a.r.mw) || (b.r.rs - a.r.rs));
       out[kind + "N"] = pool.length; await frame();
     }
@@ -1187,6 +1221,13 @@ function newDetail() {
       for (const dim in groups) { const k = t + "|" + dim + "|" + groups[dim] + "|" + L.id; let a = G.get(k); if (!a) G.set(k, a = { lines: [], n: 0 }); a.lines.push(L); a.n++; if (a.lines.length > 300) a.lines = sim.sumLines(a.lines); }
       const k = t + "|" + L.id; let a = S.get(k); if (!a) S.set(k, a = { all: [], n: 0, acs: [], kd: [], r: [], adr: [] }); a.all.push(L); a.n++; if (a.all.length > 300) a.all = sim.sumLines(a.all);
       a.acs.push(L.acs); a.kd.push(L.d ? L.k / L.d : L.k); a.r.push(L.rating); a.adr.push(L.adr);
+    },
+    /* a batch result (sim_jobs det): summed line, map count and per-map samples of one player */
+    addBulk(t, groups, id, d) {
+      const L = sim.sumLines(d.lines)[0];
+      for (const dim in groups) { const k = t + "|" + dim + "|" + groups[dim] + "|" + id; let a = G.get(k); if (!a) G.set(k, a = { lines: [], n: 0 }); a.lines.push(L); a.n += d.n; }
+      const k = t + "|" + id; let a = S.get(k); if (!a) S.set(k, a = { all: [], n: 0, acs: [], kd: [], r: [], adr: [] }); a.all.push(L); a.n += d.n;
+      for (const f of ["acs", "kd", "r", "adr"]) for (const v of d[f]) a[f].push(v);
     },
     line(t, dim, g, id) { const a = G.get(t + "|" + dim + "|" + g + "|" + id); return a ? { L: sim.sumLines(a.lines)[0], n: a.n } : null; },
     total(t, id) { const a = S.get(t + "|" + id); return a ? { L: sim.sumLines(a.all)[0], n: a.n, s: a } : null; },
@@ -1361,22 +1402,17 @@ async function scrimLeague() {
   const btn = $("m-scrim"); btn.disabled = true; const seed = seedVal(); sim.reseed(seed);
   const A = buildTeam(a, y, mode), opp = okKeys.map(k => ({ k, T: buildTeam(k, y, mode), w: {}, n: {}, ra: 0, rb: 0 }));
   const mapW = Object.fromEntries(maps.map(m => [m, [0, 0]])); let lines = [], ra = 0, rt = 0; const D = newDetail();
-  for (const o of opp) {
-    for (const m of maps) {
-      o.w[m] = 0; o.n[m] = 0;
-      for (let i = 0; i < N; i++) {
-        const g = sim.simulateMap(A, o.T, { map: m, startAtk: i % 2 });
-        o.n[m]++; if (g.winner === 0) { o.w[m]++; mapW[m][0]++; } mapW[m][1]++;
-        o.ra += g.score[0]; o.rb += g.score[1]; ra += g.score[0]; rt += g.score[0] + g.score[1]; lines.push(...g.box[0]);
-        g.box[0].forEach(L => D.add(0, { map: m, opp: o.T.name }, L));
-        if (lines.length > 500) lines = sim.sumLines(lines);
-        if (i % 250 === 249) { $("s-msg").textContent = "권역 스크림: " + o.T.name + " " + m + " " + Math.round(100 * (i + 1) / N) + "%"; await frame(); }
-      }
-    }
-    $("s-msg").textContent = "권역 스크림: " + o.T.name + " 완료"; await frame();
-  }
-  lines = sim.sumLines(lines);
-  const X = await tacExplore(A, opp.map(o => o.T), maps, N, $("s-msg")), mapWr = Object.fromEntries(maps.map(m => [m, mapW[m][0] / mapW[m][1]]));
+  const cells = opp.flatMap((o, oi) => maps.map(m => ({ o, oi, m })));
+  const jobs = cells.flatMap((c, ci) => batches({ teams: [A, c.o.T], maps: [c.m], det: [true, false], ci }, N));
+  const out = await runJobs(jobs, seed, (d, t) => { $("s-msg").textContent = "권역 스크림 " + Math.round(100 * d / t) + "%"; });
+  cells.forEach(({ o, m }, ci) => {
+    const g = SimJobs.merge(out.filter((_, x) => jobs[x].ci === ci));
+    o.n[m] = g.n; o.w[m] = g.w; mapW[m][0] += g.w; mapW[m][1] += g.n;
+    o.ra += g.s[0]; o.rb += g.s[1]; ra += g.s[0]; rt += g.s[0] + g.s[1];
+    for (const id in g.det[0]) { const d = g.det[0][id]; D.addBulk(0, { map: m, opp: o.T.name }, id, d); lines.push(...d.lines); }
+    lines = sim.sumLines(lines);
+  });
+  const X = await tacExplore(A, opp.map(o => o.T), maps, N, $("s-msg"), seed), mapWr = Object.fromEntries(maps.map(m => [m, mapW[m][0] / mapW[m][1]]));
   const tw = opp.reduce((t, o) => t + maps.reduce((u, m) => u + o.w[m], 0), 0), tn = opp.length * maps.length * N;
   opp.forEach(o => { o.mw = maps.reduce((u, m) => u + o.w[m], 0) / (maps.length * N); });
   const best = maps.slice().sort((x, z) => mapW[z][0] / mapW[z][1] - mapW[x][0] / mapW[x][1]);

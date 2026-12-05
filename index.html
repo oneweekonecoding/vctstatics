@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#111214">
 <title>VCT Statics</title>
 <meta name="description" content="VCT 선수들의 실제 기록으로 로스터별 시즌 성적과 개인 기록을 측정하는 팬메이드 도구">
-<link rel="stylesheet" href="css/style.css?v=20261205161506">
+<link rel="stylesheet" href="css/style.css?v=20261205164126">
 </head>
 <body>
 <header class="top">
@@ -222,6 +222,7 @@
       <h3>조합 추천</h3>
       <div class="row wrap gap settings">
         <label>상대 <select id="m-ropp"></select></label>
+        <label>검증 판 수 <select id="m-rq"><option value="2000" selected>조합마다 2,000판</option><option value="5000">조합마다 5,000판</option><option value="10000">조합마다 10,000판 (정밀)</option></select></label>
         <button id="m-rec" class="primary">맵별 조합 추천</button>
       </div>
       <details class="more">
@@ -231,7 +232,6 @@
           <label>역할 분담 반영 <select id="m-rrole"><option value="0">끔</option><option value="1" selected>보통</option><option value="2">강하게</option></select></label>
           <label>최근 사용 반영 <select id="m-rrecent"><option value="0">끔</option><option value="1" selected>보통</option><option value="2">강하게</option></select></label>
           <label>낯선 요원 수 <select id="m-rnew"><option value="1">1명</option><option value="2" selected>2명</option><option value="3">3명</option></select></label>
-          <label>탐색량 <select id="m-rq"><option value="0">빠르게</option><option value="1" selected>보통</option><option value="2">정밀</option></select></label>
         </div>
         <div class="shapebox"><span class="lbl">포지션 구성 (타격대/감시자/전략가/척후대), 끌어서 우선순위 지정</span><div id="m-rshape" class="plist"></div></div>
         <div class="shapebox" id="m-rroles"></div>
@@ -276,8 +276,9 @@
 
 <footer class="foot">팬메이드 비공식 측정 도구. 데이터는 2026 Champions 종료 시점 기준이며 2027 이적은 반영되지 않았습니다.</footer>
 
-<script>window.VCT_VER = "20261205161506";</script>
-<script src="engine/sim_core.js?v=20261205161506"></script>
-<script src="js/app.js?v=20261205161506"></script>
+<script>window.VCT_VER = "20261205164126";</script>
+<script src="engine/sim_core.js?v=20261205164126"></script>
+<script src="engine/sim_jobs.js?v=20261205164126"></script>
+<script src="js/app.js?v=20261205164126"></script>
 </body>
 </html>
