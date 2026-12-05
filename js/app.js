@@ -532,6 +532,7 @@ async function runSeason() {
       if (run % 2000 === 1999) { bar.style.width = (85 + 15 * run / LEAGUE_RUNS) + "%"; await frame(); }
     }
     LAST = { L, T, keys, n, M, bo, games, poK, years, seed, pm, mw, acc, mapsN, rw, rt, place, wins, po, champ, fin, runs: LEAGUE_RUNS };
+    if ($("o-scope").value === "0") { LAST.fut = null; renderSeason(); $("season-msg").textContent = "시드 " + seed; return; }   /* this season only */
     /* the next three seasons: rosters aged 1, 2, 3 more years (same rosters, no transfers), fewer maps per pair */
     const FM = Math.max(50, Math.round(M / 2)), FR = 5000, avgRtOf = (k, y) => { const ps = rosterOf(k).filter(Boolean).map(id => P.get(id)); return avg(ps.map(p => projRt(p, y)).concat(new Array(5 - ps.length).fill(STANDIN_RT()))); };
     const fut = { years: [0, 1, 2, 3].map(d => BASE_YEAR + years + d), M: FM, runs: FR, place: T.map(() => []), rt: T.map(() => []), acs: T.map(() => []) };
@@ -557,7 +558,7 @@ async function runSeason() {
     renderSeason();
     $("season-msg").textContent = "시드 " + seed;
   } catch (e) { console.error(e); $("season-msg").textContent = "오류: " + e.message; }
-  btn.disabled = false; prog.hidden = true; bar.style.width = "0";
+  finally { btn.disabled = false; prog.hidden = true; bar.style.width = "0"; }
 }
 
 function renderSeason() {
@@ -593,7 +594,8 @@ function renderFocus(ci) {
   $("sz-box-note").textContent = T[ci].name + ", " + R.mapsN[ci].toLocaleString() + "맵 평균 (" + yr + " 시즌 레이팅 기준)";
   boxTable($("sz-box"), R.acc[ci], T[ci], R.mapsN[ci], true);
   $("sz-coach").innerHTML = seasonCoach(ci);
-  projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
+  $("sz-proj").closest(".card").hidden = !R.fut;   /* player projections belong to the 3-year outlook */
+  if (R.fut) projChart($("sz-proj"), rosterOf(R.keys[ci]).filter(Boolean), Math.max(3, R.years));
   renderFuture(ci);
 }
 
